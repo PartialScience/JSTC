@@ -8,7 +8,7 @@
     "dev:api": "cd api && JSTC_UVICORN_RELOAD=false python main.py",
     "dev:web": "cd frontend && npm run dev",
     "setup": "cd frontend && npm install",
-    "gen:api": "cd api && python -c \"import sys,json; sys.path.insert(0,'.'); import main; json.dump(main.app.openapi(), open('../frontend/openapi.json','w'), indent=2)\" && cd frontend && npm run gen:api"
+    "gen:api": "cd api && python -c \"import sys,json; sys.path.insert(0,'.'); import main; json.dump(main.app.openapi(), open('../frontend/openapi.json','w'), indent=2)\" && cd ../frontend && npm run gen:api"
   },
   "devDependencies": {
     "concurrently": "^9.0.1"

@@ -11,12 +11,13 @@
 import type { GeometrySchema } from '../api/client';
 import { isSelected, type Coil, type Selection } from '../domain/coil';
 import { pathControlPoints, translatePath } from '../domain/paths';
-import { translateShape } from './shapeOps';
+import { isCenteredShape, translateShape } from './shapeOps';
 
-/** The smallest r among a shape's defining coordinates (circle center, or
- *  polygon/rectangle vertices) - matching what the r >= 0 clamp constrains. */
+/** The smallest r among a shape's defining coordinates (circle/ellipse
+ *  center, or polygon/rectangle vertices) - matching what the r >= 0 clamp
+ *  constrains. */
 function shapeMinR(shape: GeometrySchema): number {
-  if (shape.kind === 'circle') return shape.center[0];
+  if (isCenteredShape(shape)) return shape.center[0];
   return Math.min(...shape.vertices.map((v) => v[0]));
 }
 

@@ -59,6 +59,7 @@ const SINGLETON_EXISTS_HINT: Partial<Record<Tool, string>> = {
 
 const SHAPE_OPTIONS: { kind: ShapeKind; label: string }[] = [
   { kind: 'circle', label: 'Circle' },
+  { kind: 'ellipse', label: 'Ellipse' },
   { kind: 'rectangle', label: 'Rectangle' },
   { kind: 'polygon', label: 'Polygon' },
 ];

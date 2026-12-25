@@ -18,6 +18,15 @@ class CircleSchema(BaseModel):
     radius: float = Field(..., gt=0, description="Radius")
 
 
+class EllipseSchema(BaseModel):
+    """An axis-aligned elliptical (r, z) cross section - a spheroid when
+    centered on the axis and revolved, an elliptical-section toroid off it."""
+    kind: Literal["ellipse"] = "ellipse"
+    center: Tuple[float, float] = Field(..., description="Center point (r, z)")
+    radius_r: float = Field(..., gt=0, description="Radial semi-axis")
+    radius_z: float = Field(..., gt=0, description="Axial semi-axis")
+
+
 class RectangleSchema(BaseModel):
     """A rectangular region defined by exactly 4 vertices."""
     kind: Literal["rectangle"] = "rectangle"
@@ -36,7 +45,7 @@ class PolygonSchema(BaseModel):
 
 
 GeometrySchema = Annotated[
-    Union[CircleSchema, RectangleSchema, PolygonSchema],
+    Union[CircleSchema, EllipseSchema, RectangleSchema, PolygonSchema],
     Field(discriminator="kind"),
 ]
 

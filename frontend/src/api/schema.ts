@@ -523,6 +523,36 @@ export interface components {
             current_modes: number[][];
         };
         /**
+         * EllipseSchema
+         * @description An axis-aligned elliptical (r, z) cross section - a spheroid when
+         *     centered on the axis and revolved, an elliptical-section toroid off it.
+         */
+        EllipseSchema: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "ellipse";
+            /**
+             * Center
+             * @description Center point (r, z)
+             */
+            center: [
+                number,
+                number
+            ];
+            /**
+             * Radius R
+             * @description Radial semi-axis
+             */
+            radius_r: number;
+            /**
+             * Radius Z
+             * @description Axial semi-axis
+             */
+            radius_z: number;
+        };
+        /**
          * FieldRequest
          * @description Operating electric or magnetic field on a regular (r, z) grid.
          *
@@ -662,7 +692,7 @@ export interface components {
              * Shape
              * @description (r, z) cross-section shape
              */
-            shape: components["schemas"]["CircleSchema"] | components["schemas"]["RectangleSchema"] | components["schemas"]["PolygonSchema"];
+            shape: components["schemas"]["CircleSchema"] | components["schemas"]["EllipseSchema"] | components["schemas"]["RectangleSchema"] | components["schemas"]["PolygonSchema"];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1140,7 +1170,7 @@ export interface components {
              * Shape
              * @description (r, z) cross-section shape
              */
-            shape: components["schemas"]["CircleSchema"] | components["schemas"]["RectangleSchema"] | components["schemas"]["PolygonSchema"];
+            shape: components["schemas"]["CircleSchema"] | components["schemas"]["EllipseSchema"] | components["schemas"]["RectangleSchema"] | components["schemas"]["PolygonSchema"];
         };
         /**
          * UniformTurnProfileSchema

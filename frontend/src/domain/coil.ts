@@ -221,7 +221,7 @@ function clampPathR(path: PathSchema): PathSchema {
 }
 
 function clampShapeR(shape: GeometrySchema): GeometrySchema {
-  if (shape.kind === 'circle') {
+  if (shape.kind === 'circle' || shape.kind === 'ellipse') {
     const center = clampR(shape.center);
     return center === shape.center ? shape : { ...shape, center };
   }

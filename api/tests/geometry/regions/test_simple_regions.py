@@ -1,11 +1,11 @@
 """
-Unit tests for simple geometric region classes (Circle, Polygon, Rectangle).
+Unit tests for simple geometric region classes (Circle, Ellipse, Polygon, Rectangle).
 
 These tests verify creation, validation, and point containment.
 """
 import pytest
 import math
-from app.geometry import GeometricRegion, Circle, Polygon, Rectangle
+from app.geometry import GeometricRegion, Circle, Ellipse, Polygon, Rectangle
 
 
 class TestCircle:
@@ -61,6 +61,45 @@ class TestCircle:
         assert circle.contains([10, 20]) is True  # center
         assert circle.contains([12, 20]) is True  # inside
         assert circle.contains([14, 20]) is False  # outside
+
+
+class TestEllipse:
+    """Tests for the Ellipse class."""
+
+    def test_ellipse_creation(self):
+        ellipse = Ellipse(center=(1.0, 2.0), semi_axis_x=3.0, semi_axis_y=0.5)
+        assert ellipse.center == (1.0, 2.0)
+        assert ellipse.semi_axis_x == 3.0
+        assert ellipse.semi_axis_y == 0.5
+        assert isinstance(ellipse, GeometricRegion)
+
+    def test_ellipse_invalid_center_dimension(self):
+        with pytest.raises(ValueError, match="Center must be 2D"):
+            Ellipse(center=(0, 0, 0), semi_axis_x=1.0, semi_axis_y=1.0)
+
+    @pytest.mark.parametrize("a, b", [(0.0, 1.0), (1.0, 0.0), (-1.0, 1.0), (1.0, -1.0)])
+    def test_ellipse_non_positive_semi_axes(self, a, b):
+        with pytest.raises(ValueError, match="Semi-axes must be positive"):
+            Ellipse(center=(0, 0), semi_axis_x=a, semi_axis_y=b)
+
+    @pytest.mark.parametrize("point,expected", [
+        ([1.0, 2.0], True),      # center
+        ([3.9, 2.0], True),      # inside along the long axis
+        ([4.0, 2.0], True),      # boundary, long axis
+        ([1.0, 2.5], True),      # boundary, short axis
+        ([1.0, 2.6], False),     # outside along the short axis
+        ([4.1, 2.0], False),     # outside along the long axis
+        ([3.5, 2.4], False),     # inside the bounding box, outside the ellipse
+    ])
+    def test_ellipse_contains(self, point, expected):
+        ellipse = Ellipse(center=(1.0, 2.0), semi_axis_x=3.0, semi_axis_y=0.5)
+        assert ellipse.contains(point) is expected
+
+    def test_equal_semi_axes_match_a_circle(self):
+        ellipse = Ellipse(center=(1.0, 2.0), semi_axis_x=2.0, semi_axis_y=2.0)
+        circle = Circle(center=(1.0, 2.0), radius=2.0)
+        for point in ([1.0, 2.0], [2.9, 2.0], [2.5, 3.5], [3.1, 2.0], [-1.5, 2.0]):
+            assert ellipse.contains(point) == circle.contains(point)
 
 
 class TestPolygon:

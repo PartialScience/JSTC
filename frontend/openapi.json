@@ -844,6 +844,50 @@
         "title": "EigenModesOutputs",
         "description": "The secondary's transmission-line eigenmodes: for every eigenfrequency,\nthe voltage mode shape (nodal voltages along the winding) and the current\nmode shape (segment currents).\n\nAmplitudes are the raw eigenvector values (arbitrary overall scale), with\nonly the physically-arbitrary eigenvector SIGN fixed to a convention\n(top-node voltage positive) so a mode does not flip between analyses.\nPositions are arc length in meters along the winding centerline, measured\nfrom the grounded base (0) to the top terminal (``winding_length``).\n\nThe voltage profile includes the grounded base node (value 0 at arc length\n0), so ``voltage_positions`` has one more entry than ``current_positions``."
       },
+      "EllipseSchema": {
+        "properties": {
+          "kind": {
+            "const": "ellipse",
+            "title": "Kind",
+            "default": "ellipse"
+          },
+          "center": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Center",
+            "description": "Center point (r, z)"
+          },
+          "radius_r": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Radius R",
+            "description": "Radial semi-axis"
+          },
+          "radius_z": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Radius Z",
+            "description": "Axial semi-axis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "center",
+          "radius_r",
+          "radius_z"
+        ],
+        "title": "EllipseSchema",
+        "description": "An axis-aligned elliptical (r, z) cross section - a spheroid when\ncentered on the axis and revolved, an elliptical-section toroid off it."
+      },
       "FieldRequest": {
         "properties": {
           "coil": {
@@ -1067,6 +1111,9 @@
                 "$ref": "#/components/schemas/CircleSchema"
               },
               {
+                "$ref": "#/components/schemas/EllipseSchema"
+              },
+              {
                 "$ref": "#/components/schemas/RectangleSchema"
               },
               {
@@ -1079,6 +1126,7 @@
               "propertyName": "kind",
               "mapping": {
                 "circle": "#/components/schemas/CircleSchema",
+                "ellipse": "#/components/schemas/EllipseSchema",
                 "polygon": "#/components/schemas/PolygonSchema",
                 "rectangle": "#/components/schemas/RectangleSchema"
               }
@@ -2095,6 +2143,9 @@
                 "$ref": "#/components/schemas/CircleSchema"
               },
               {
+                "$ref": "#/components/schemas/EllipseSchema"
+              },
+              {
                 "$ref": "#/components/schemas/RectangleSchema"
               },
               {
@@ -2107,6 +2158,7 @@
               "propertyName": "kind",
               "mapping": {
                 "circle": "#/components/schemas/CircleSchema",
+                "ellipse": "#/components/schemas/EllipseSchema",
                 "polygon": "#/components/schemas/PolygonSchema",
                 "rectangle": "#/components/schemas/RectangleSchema"
               }

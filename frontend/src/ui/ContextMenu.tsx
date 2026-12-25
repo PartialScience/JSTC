@@ -11,9 +11,15 @@ import type { ComponentRef, Point } from '../domain/coil';
 import type { PathSchema } from '../api/client';
 import { pathControlPoints, withControlPoint } from '../domain/paths';
 import { useEditorStore } from '../state/store';
-import { convertShape, deleteVertex, insertVertex, type ShapeKind } from '../editor/shapeOps';
+import {
+  SHAPE_KINDS,
+  convertShape,
+  deleteVertex,
+  insertVertex,
+  isCenteredShape,
+  type ShapeKind,
+} from '../editor/shapeOps';
 
-const SHAPE_KINDS: ShapeKind[] = ['circle', 'rectangle', 'polygon'];
 
 export function ContextMenu() {
   const menu = useEditorStore((s) => s.contextMenu);
@@ -68,7 +74,7 @@ export function ContextMenu() {
     const { ref, handle, vertexIndex } = menu;
     if (handle === 'vertex' && vertexIndex != null) {
       const shape = conductor(ref)?.shape;
-      if (shape && shape.kind !== 'circle') {
+      if (shape && !isCenteredShape(shape)) {
         const vertices = shape.vertices.map((v, i) => (i === vertexIndex ? pt : ([v[0], v[1]] as Point)));
         patchConductor(ref, { shape: { ...shape, vertices } });
       }
@@ -78,7 +84,7 @@ export function ContextMenu() {
       updatePrimary({ path: patchPathPoint(coil.primary.path, handle, vertexIndex, pt) });
     } else if (handle === 'center') {
       const shape = conductor(ref)?.shape;
-      if (shape?.kind === 'circle') patchConductor(ref, { shape: { ...shape, center: pt } });
+      if (shape && isCenteredShape(shape)) patchConductor(ref, { shape: { ...shape, center: pt } });
     }
     close();
   };
@@ -128,7 +134,7 @@ export function ContextMenu() {
     ? `${menu.ref.kind} #${(menu.ref as { index: number }).index + 1}`
     : menu.ref.kind;
   const vertexDeletable =
-    menu.handle === 'vertex' && shape?.kind !== 'circle' && (shape?.vertices.length ?? 0) > 3;
+    menu.handle === 'vertex' && !!shape && !isCenteredShape(shape) && shape.vertices.length > 3;
 
   return (
     <>
@@ -194,7 +200,7 @@ export function ContextMenu() {
             >
               Edit parameters →
             </button>
-            {isConductor && shape && shape.kind !== 'circle' && (
+            {isConductor && shape && !isCenteredShape(shape) && (
               <button type="button" data-testid="ctx-add-vertex" onClick={addVertex}>
                 Add vertex here
               </button>

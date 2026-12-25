@@ -3,6 +3,7 @@ Schemas package for API request/response models.
 """
 from .geometry_schemas import (
     CircleSchema,
+    EllipseSchema,
     RectangleSchema,
     PolygonSchema,
     GeometrySchema,
@@ -48,6 +49,7 @@ from .analysis_schemas import (
 __all__ = [
     # Geometry
     "CircleSchema",
+    "EllipseSchema",
     "RectangleSchema",
     "PolygonSchema",
     "GeometrySchema",

@@ -34,7 +34,7 @@ import {
   shapeOutline,
   toFlatScreen,
 } from './geometry';
-import { moveVertex, shapeVertices } from './shapeOps';
+import { moveVertex, radiusHandles, shapeVertices } from './shapeOps';
 
 /** Perpendicular half-width of a winding from a dragged point: the distance
  *  from the point to the (sampled) centerline. Display-grade accuracy is
@@ -581,28 +581,21 @@ export function ConductorShape(
         <>
           {/* The body itself is draggable to move the shape (see CoilCanvas);
               the handles here only resize/reshape. */}
-          {data.shape.kind === 'circle' && (
+          {radiusHandles(data.shape).map((h) => (
             <Handle
-              world={[data.shape.center[0] + data.shape.radius, data.shape.center[1]]}
+              key={h.id}
+              world={h.world}
               toScreen={toScreen}
               colors={colors}
-              testId={`${testId}-radius`}
-              onDrag={(screen) => {
-                const w = fromScreen(screen[0], screen[1]);
-                const center: Point = data.shape.kind === 'circle' ? data.shape.center : [0, 0];
-                const r = Math.max(
-                  Math.hypot(w[0] - center[0], w[1] - center[1]),
-                  1e-4,
-                );
-                if (data.shape.kind === 'circle') {
-                  onPatch({ shape: { ...data.shape, radius: r } } as Partial<
-                    ToploadSchema | GroundSchema
-                  >);
-                }
-              }}
+              testId={`${testId}-${h.id}`}
+              onDrag={(screen) =>
+                onPatch({ shape: h.resize(fromScreen(screen[0], screen[1])) } as Partial<
+                  ToploadSchema | GroundSchema
+                >)
+              }
               onContextMenu={(e) => onContextMenu(e, target, 'radius')}
             />
-          )}
+          ))}
           {/* One draggable handle per polygon/rectangle vertex. */}
           {shapeVertices(data.shape).map((v, i) => (
             <Handle
