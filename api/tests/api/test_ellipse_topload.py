@@ -16,9 +16,13 @@ import pytest
 from app.routers.simulation import analyze, compute_matrices
 from app.schemas import AnalyzeRequest, MatricesRequest
 
-_BASE = json.loads(
-    (Path(__file__).parent / "fixtures" / "javatc_demo_import.json").read_text()
+# Repo-root-relative path to the fixture the frontend test imports.
+# api/tests/api/<this file>  ->  parents[3] == repo root.
+_FIXTURE_PATH = (
+    Path(__file__).resolve().parents[3]
+    / "frontend" / "src" / "javatc" / "__fixtures__" / "demoImport.json"
 )
+_BASE = json.loads(_FIXTURE_PATH.read_text())
 
 # A sphere topload on the axis, clear of the winding's top end (z = 1.138 m).
 _CENTER = [0.0, 1.30]

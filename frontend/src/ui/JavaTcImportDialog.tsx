@@ -16,7 +16,8 @@ import {
   type JavaTcImportResult,
   type SurroundingsQuestion,
 } from '../javatc/import';
-import { formatInput, parseQuantity, unitSymbol } from '../units/units';
+import { formatInput, unitSymbol } from '../units/units';
+import { QuantityInput } from './fields';
 import { Modal } from './Modal';
 
 interface JavaTcImportDialogProps {
@@ -27,62 +28,8 @@ interface JavaTcImportDialogProps {
   onImport: (result: JavaTcImportResult) => void;
 }
 
-/** A length typed by the user: its text, and what the text means in metres
- *  (null with a reason while it does not parse). */
-interface LengthEntry {
-  text: string;
-  metres: number | null;
-  error: string | null;
-}
-
-const EMPTY_ENTRY: LengthEntry = { text: '', metres: null, error: null };
-
-function readLength(text: string, unit: string): LengthEntry {
-  if (text.trim() === '') return { ...EMPTY_ENTRY, text };
-  const parsed = parseQuantity(text, 'length', unit);
-  return parsed.ok
-    ? { text, metres: parsed.value, error: null }
-    : { text, metres: null, error: parsed.error };
-}
-
-function LengthInput({
-  label,
-  entry,
-  problem,
-  unit,
-  testId,
-  autoFocus,
-  onChange,
-}: {
-  label: string;
-  entry: LengthEntry;
-  /** Why the parsed value cannot be used, if it parsed. */
-  problem: string | null;
-  unit: string;
-  testId: string;
-  autoFocus?: boolean;
-  onChange: (entry: LengthEntry) => void;
-}) {
-  const message = entry.error ?? (entry.metres === null ? null : problem);
-  return (
-    <label className={message ? 'field field-invalid' : 'field'}>
-      <span>{label}</span>
-      <div className="quantity-input">
-        <input
-          type="text"
-          inputMode="decimal"
-          value={entry.text}
-          data-testid={testId}
-          data-autofocus={autoFocus ? '' : undefined}
-          aria-invalid={message !== null}
-          onChange={(e) => onChange(readLength(e.target.value, unit))}
-        />
-        <span className="quantity-unit">{unitSymbol(unit)}</span>
-      </div>
-      {message && <span className="field-error">{message}</span>}
-    </label>
-  );
-}
+/** A length the user has yet to enter. */
+const UNSET = Number.NaN;
 
 /** JavaTC's own surroundings, one line per surface. */
 function SurroundingsSummary({ question, unit }: { question: SurroundingsQuestion; unit: string }) {
@@ -113,41 +60,41 @@ export function JavaTcImportDialog({
   onCancel,
   onImport,
 }: JavaTcImportDialogProps) {
-  const unit = document.units;
+  const fileUnit = document.units;
   const { thicknesses, surroundings, warnings } = plan;
-  const prefill = (metres: number | null) =>
-    metres === null ? EMPTY_ENTRY : readLength(formatInput(metres, unit, 'length'), unit);
+
+  // Every length starts in the file's unit; typing another unit into a field
+  // switches that field, as in the parameter sidebar.
+  const [units, setUnits] = useState<Record<string, string>>({});
+  const unitOf = (field: string) => units[field] ?? fileUnit;
+  const unitSetter = (field: string) => (unit: string) =>
+    setUnits((all) => ({ ...all, [field]: unit }));
 
   const [sameForAll, setSameForAll] = useState(thicknesses.length > 1);
-  const [shared, setShared] = useState<LengthEntry>(EMPTY_ENTRY);
-  const [individual, setIndividual] = useState<Record<string, LengthEntry>>({});
-  const [radius, setRadius] = useState<LengthEntry>(() =>
-    prefill(surroundings?.wallRadius ?? null),
-  );
-  const [height, setHeight] = useState<LengthEntry>(() =>
-    prefill(surroundings?.ceilingHeight ?? null),
-  );
+  const [shared, setShared] = useState(UNSET);
+  const [individual, setIndividual] = useState<Record<string, number>>({});
+  const [radius, setRadius] = useState(surroundings?.wallRadius ?? UNSET);
+  const [height, setHeight] = useState(surroundings?.ceilingHeight ?? UNSET);
 
-  const entryFor = (id: string) => (sameForAll ? shared : (individual[id] ?? EMPTY_ENTRY));
+  const oneThickness = sameForAll && thicknesses.length > 1;
+  const thicknessOf = (id: string) => (oneThickness ? shared : (individual[id] ?? UNSET));
   const problems = thicknesses.map((q) => {
-    const { metres } = entryFor(q.id);
-    return metres === null ? null : thicknessProblem(q, metres);
+    const thickness = thicknessOf(q.id);
+    return Number.isNaN(thickness) ? null : thicknessProblem(q, thickness);
   });
   const thicknessesReady = thicknesses.every(
-    (q, i) => entryFor(q.id).metres !== null && problems[i] === null,
+    (q, i) => !Number.isNaN(thicknessOf(q.id)) && problems[i] === null,
   );
 
-  const domain =
-    radius.metres !== null && height.metres !== null
-      ? { radius: radius.metres, height: height.metres }
-      : null;
-  const domainIssue = domain ? domainProblem(domain) : null;
-  const domainReady = surroundings === null || (domain !== null && domainIssue === null);
+  const domain = { radius, height };
+  const domainEntered = !Number.isNaN(radius) && !Number.isNaN(height);
+  const domainIssue = domainEntered ? domainProblem(domain) : null;
+  const domainReady = surroundings === null || (domainEntered && domainIssue === null);
 
   const submit = () => {
     onImport(
       importJavaTc(document, {
-        thicknesses: Object.fromEntries(thicknesses.map((q) => [q.id, entryFor(q.id).metres ?? 0])),
+        thicknesses: Object.fromEntries(thicknesses.map((q) => [q.id, thicknessOf(q.id)])),
         domain: surroundings === null ? null : domain,
       }),
     );
@@ -156,6 +103,23 @@ export function JavaTcImportDialog({
   const hasQuestions = thicknesses.length > 0 || surroundings !== null;
   // The first problem among the objects sharing one thickness, if any.
   const sharedProblem = problems.find((p) => p !== null) ?? null;
+  const thicknessField = (
+    field: string,
+    value: number,
+    problem: string | null,
+    onCommit: (v: number) => void,
+  ) => (
+    <QuantityInput
+      label="Thickness"
+      kind="length"
+      value={value}
+      onCommit={onCommit}
+      unit={unitOf(field)}
+      onUnitChange={unitSetter(field)}
+      problem={problem}
+      testId={`javatc-import-thickness-${field}`}
+    />
+  );
 
   return (
     <Modal
@@ -220,32 +184,15 @@ export function JavaTcImportDialog({
               Use one thickness for all {thicknesses.length}
             </label>
           )}
-          {sameForAll && thicknesses.length > 1 && (
-            <LengthInput
-              label="Thickness"
-              entry={shared}
-              problem={sharedProblem}
-              unit={unit}
-              testId="javatc-import-thickness-all"
-              autoFocus
-              onChange={setShared}
-            />
-          )}
+          {oneThickness && thicknessField('all', shared, sharedProblem, setShared)}
           <ul className="modal-objects">
             {thicknesses.map((q, i) => (
               <li key={q.id}>
                 <span>{q.description}</span>
-                {!(sameForAll && thicknesses.length > 1) && (
-                  <LengthInput
-                    label="Thickness"
-                    entry={entryFor(q.id)}
-                    problem={problems[i] ?? null}
-                    unit={unit}
-                    testId={`javatc-import-thickness-${q.id}`}
-                    autoFocus={i === 0}
-                    onChange={(entry) => setIndividual((all) => ({ ...all, [q.id]: entry }))}
-                  />
-                )}
+                {!oneThickness &&
+                  thicknessField(q.id, thicknessOf(q.id), problems[i] ?? null, (thickness) =>
+                    setIndividual((all) => ({ ...all, [q.id]: thickness })),
+                  )}
               </li>
             ))}
           </ul>
@@ -260,29 +207,32 @@ export function JavaTcImportDialog({
             share a single radius and height. This file describes its surroundings differently, so
             they cannot be carried over as they are:
           </p>
-          <SurroundingsSummary question={surroundings} unit={unit} />
+          <SurroundingsSummary question={surroundings} unit={fileUnit} />
           <p>
             Choose the domain JSTC should use.
             {surroundings.wallRadius === null &&
               ' JavaTC treats a missing wall and ceiling as open space; JSTC needs a finite domain, and one several times the size of the coil behaves much like open space.'}
           </p>
           <div className="field-row">
-            <LengthInput
+            <QuantityInput
               label="Domain radius"
-              entry={radius}
+              kind="length"
+              value={radius}
+              onCommit={setRadius}
+              unit={unitOf('domain-radius')}
+              onUnitChange={unitSetter('domain-radius')}
               problem={domainIssue}
-              unit={unit}
               testId="javatc-import-domain-radius"
-              autoFocus={thicknesses.length === 0}
-              onChange={setRadius}
             />
-            <LengthInput
+            <QuantityInput
               label="Domain height"
-              entry={height}
+              kind="length"
+              value={height}
+              onCommit={setHeight}
+              unit={unitOf('domain-height')}
+              onUnitChange={unitSetter('domain-height')}
               problem={domainIssue}
-              unit={unit}
               testId="javatc-import-domain-height"
-              onChange={setHeight}
             />
           </div>
         </section>

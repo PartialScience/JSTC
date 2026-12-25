@@ -119,20 +119,23 @@ export function NumberField({
   );
 }
 
-interface QuantityFieldProps {
+interface QuantityInputProps {
   label: string;
-  /** The value in SI base units for `kind`. */
+  /** The value in SI base units for `kind`; NaN while nothing is entered. */
   value: number;
   /** Called with the new value in SI base units. */
   onCommit: (value: number) => void;
   /** Physical quantity, which fixes the base unit and the accepted units. */
   kind: QuantityKind;
-  /** Stable id used to persist this field's chosen display unit. */
-  fieldId: string;
+  /** The unit the value is shown in and a bare number is read in. */
+  unit: string;
+  /** Called when the user types a value in a different unit. */
+  onUnitChange: (unit: string) => void;
   /** Floor in SI base units (e.g. 0 for r >= 0). */
   min?: number;
-  /** Overrides the kind's default display unit (e.g. nF for tank capacitance). */
-  defaultUnit?: string;
+  /** Why the current value is unacceptable to the owner, if it is; shown
+   *  like a parse error. */
+  problem?: string | null;
   testId?: string;
   /** Render just the input (no visible label) for table cells; the label
    *  still reaches assistive tech via aria-label. */
@@ -141,28 +144,28 @@ interface QuantityFieldProps {
 }
 
 /**
- * A number input carrying a physical unit. The store value is always SI; the
- * field shows it in the user's chosen unit (a small adornment) and parses typed
- * entries — a bare number stays in the current unit, while a unit suffix like
- * "120mm" converts and switches the field's unit. An unrecognised or
- * wrong-dimension unit shows an inline validation error and does not commit.
+ * A number input carrying a physical unit. The value is always SI; the field
+ * shows it in `unit` (a small adornment) and parses typed entries — a bare
+ * number stays in the current unit, while a unit suffix like "120mm" converts
+ * and switches the field's unit. An unrecognised or wrong-dimension unit
+ * shows an inline validation error and does not commit.
+ *
+ * The owner holds the unit: QuantityField keeps it in the session's unit
+ * preferences; a dialog can keep it locally.
  */
-export function QuantityField({
+export function QuantityInput({
   label,
   value,
   onCommit,
   kind,
-  fieldId,
+  unit,
+  onUnitChange,
   min,
-  defaultUnit,
+  problem,
   testId,
   bare,
   disabled,
-}: QuantityFieldProps) {
-  const storedUnit = useEditorStore((s) => s.unitPrefs.inputs[fieldId]);
-  const setInputUnit = useEditorStore((s) => s.setInputUnit);
-  const unit = storedUnit ?? defaultUnit ?? DEFAULT_INPUT_UNIT[kind];
-
+}: QuantityInputProps) {
   const [draft, setDraft] = useState(() => formatInput(value, unit, kind));
   const [error, setError] = useState<string | null>(null);
   // While editing, the draft carries the unit inline ("3.75 in") so it's
@@ -191,8 +194,9 @@ export function QuantityField({
     }, 0);
   };
 
+  const message = error ?? problem ?? null;
   const classes = ['field'];
-  if (error) classes.push('field-invalid');
+  if (message) classes.push('field-invalid');
   if (bare) classes.push('field-bare');
   return (
     <label className={classes.join(' ')}>
@@ -208,7 +212,7 @@ export function QuantityField({
           aria-label={bare ? label : undefined}
           disabled={disabled}
           value={draft}
-          aria-invalid={error ? true : undefined}
+          aria-invalid={message ? true : undefined}
           onFocus={() => {
             const numberText = formatInput(value, unit, kind);
             setDraft(`${numberText} ${unitSymbol(unit)}`);
@@ -235,7 +239,7 @@ export function QuantityField({
             setError(null);
             const v = min != null ? Math.max(min, result.value) : result.value;
             onCommit(v);
-            if (result.unit !== unit) setInputUnit(fieldId, result.unit);
+            if (result.unit !== unit) onUnitChange(result.unit);
           }}
         />
         {!editing && (
@@ -244,12 +248,34 @@ export function QuantityField({
           </span>
         )}
       </div>
-      {error && (
+      {message && (
         <span className="field-error" data-testid={testId ? `${testId}-error` : undefined} role="alert">
-          {error}
+          {message}
         </span>
       )}
     </label>
+  );
+}
+
+interface QuantityFieldProps
+  extends Omit<QuantityInputProps, 'unit' | 'onUnitChange' | 'problem'> {
+  /** Stable id used to persist this field's chosen display unit. */
+  fieldId: string;
+  /** Overrides the kind's default display unit (e.g. nF for tank capacitance). */
+  defaultUnit?: string;
+}
+
+/** A QuantityInput for a coil parameter: its display unit is one of the
+ *  session's unit preferences, kept under `fieldId`. */
+export function QuantityField({ fieldId, defaultUnit, ...input }: QuantityFieldProps) {
+  const storedUnit = useEditorStore((s) => s.unitPrefs.inputs[fieldId]);
+  const setInputUnit = useEditorStore((s) => s.setInputUnit);
+  return (
+    <QuantityInput
+      {...input}
+      unit={storedUnit ?? defaultUnit ?? DEFAULT_INPUT_UNIT[input.kind]}
+      onUnitChange={(unit) => setInputUnit(fieldId, unit)}
+    />
   );
 }
 

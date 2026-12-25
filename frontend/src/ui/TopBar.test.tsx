@@ -252,9 +252,13 @@ describe('importing from JavaTC', () => {
     type('javatc-import-thickness-all', '0.3');
     expect(confirm).toBeEnabled();
 
-    type('javatc-import-domain-radius', '');
+    type('javatc-import-domain-radius', '0');
+    expect(screen.getByTestId('javatc-import-domain-radius-error')).toHaveTextContent(
+      'greater than zero',
+    );
     expect(confirm).toBeDisabled();
-    type('javatc-import-domain-radius', '350');
+    // A value with its own unit converts, like every other length field.
+    type('javatc-import-domain-radius', '3.5 m');
     fireEvent.click(confirm);
 
     expect(coil().r_max).toBeCloseTo(3.5, 12);
@@ -262,6 +266,25 @@ describe('importing from JavaTC', () => {
     expect(coil().toploads).toHaveLength(4);
     expect(coil().grounds).toHaveLength(3);
     expect(useEditorStore.getState().unitPrefs.system).toBe('SI');
+  });
+
+  it('uses the unit-aware length field of the parameter sidebar', async () => {
+    render(<TopBar dirty={false} />);
+    pickJavaTc(EVERYTHING_FILE);
+    await screen.findByTestId('javatc-import-dialog');
+    const radius = screen.getByTestId('javatc-import-domain-radius');
+    // At rest: the number, in the file's unit.
+    expect(radius).toHaveValue('250');
+    // While editing: the unit rides along, and can be replaced.
+    fireEvent.focus(radius);
+    expect(radius).toHaveValue('250 cm');
+    type('javatc-import-domain-radius', '100 in');
+    fireEvent.blur(radius);
+    expect(radius).toHaveValue('100');
+    fireEvent.focus(radius);
+    expect(radius).toHaveValue('100 in');
+    // The dialog's unit choices stay out of the session's unit preferences.
+    expect(useEditorStore.getState().unitPrefs.inputs).toEqual({});
   });
 
   it('lets each object have its own thickness', async () => {

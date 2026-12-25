@@ -31,8 +31,13 @@ export function Modal({ title, children, actions, onDismiss, testId }: ModalProp
   useEffect(() => {
     const previous = document.activeElement;
     const node = panel.current;
-    const first = node?.querySelector<HTMLElement>('[data-autofocus]') ?? node;
-    first?.focus();
+    // Prefer the action marked as the default; otherwise the first control,
+    // or the panel itself when the dialog has none.
+    const target =
+      node?.querySelector<HTMLElement>('[data-autofocus]') ??
+      node?.querySelector<HTMLElement>(FOCUSABLE) ??
+      node;
+    target?.focus();
     return () => {
       if (previous instanceof HTMLElement) previous.focus();
     };

@@ -1,7 +1,7 @@
 """
 The coil JSTC imports from JavaTC's demo file must reproduce JavaTC's results.
 
-`fixtures/javatc_demo_import.json` is the request payload the frontend's
+`frontend/src/javatc/__fixtures__/demoImport.json` is the request payload the frontend's
 JavaTC importer builds from JavaTC 13.6's own demo load file (the disc given
 a 1/16 in thickness). A frontend test
 (frontend/src/javatc/backendFixture.test.ts) fails if the importer's output
@@ -20,9 +20,13 @@ import pytest
 from app.routers.simulation import analyze, compute_matrices
 from app.schemas import AnalyzeRequest, MatricesRequest
 
-IMPORTED_COIL = json.loads(
-    (Path(__file__).parent / "fixtures" / "javatc_demo_import.json").read_text()
+# Repo-root-relative path to the fixture the frontend test imports.
+# api/tests/api/<this file>  ->  parents[3] == repo root.
+_FIXTURE_PATH = (
+    Path(__file__).resolve().parents[3]
+    / "frontend" / "src" / "javatc" / "__fixtures__" / "demoImport.json"
 )
+IMPORTED_COIL = json.loads(_FIXTURE_PATH.read_text())
 
 # JavaTC 13.6 consolidated output for its demo coil (SI)
 JAVATC = dict(
