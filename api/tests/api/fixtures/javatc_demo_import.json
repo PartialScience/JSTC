@@ -1,0 +1,91 @@
+{
+  "secondary": {
+    "material": "copper",
+    "turn_fxn": {
+      "kind": "uniform",
+      "total_turns": 895
+    },
+    "path": {
+      "kind": "line",
+      "start": [
+        0.057638949999999994,
+        0.5841999999999999
+      ],
+      "end": [
+        0.057638949999999994,
+        1.1381359
+      ]
+    },
+    "wire_dia": 0.0005105515664900539
+  },
+  "primary": {
+    "material": "copper",
+    "turn_fxn": {
+      "kind": "uniform",
+      "total_turns": 8.438
+    },
+    "cross_section": {
+      "kind": "circular",
+      "diameter": 0.00635
+    },
+    "path": {
+      "kind": "line",
+      "start": [
+        0.09525,
+        0.5841999999999999
+      ],
+      "end": [
+        0.2024126,
+        0.5841999999999999
+      ]
+    },
+    "tank_capacitance": 1.88e-8,
+    "lead_length": 0.762,
+    "lead_dia": 0.00508
+  },
+  "toploads": [
+    {
+      "material": "aluminum",
+      "shape": {
+        "kind": "circle",
+        "center": [
+          0.187325,
+          1.2397359000000001
+        ],
+        "radius": 0.079375
+      }
+    },
+    {
+      "material": "aluminum",
+      "shape": {
+        "kind": "rectangle",
+        "vertices": [
+          [
+            0,
+            1.2389421500000002
+          ],
+          [
+            0.104775,
+            1.2389421500000002
+          ],
+          [
+            0.104775,
+            1.24052965
+          ],
+          [
+            0,
+            1.24052965
+          ]
+        ]
+      }
+    }
+  ],
+  "grounds": [],
+  "r_max": 2.54,
+  "z_max": 3.81,
+  "unit_scale": 1,
+  "discretization_order": 30,
+  "bc_bottom": null,
+  "bc_top": null,
+  "bc_right": null
+}

@@ -27,6 +27,39 @@ API. Built with Vite + React + TypeScript, Konva (canvas editor), Zustand
   refetches `/simulation/matrices`. Cheap edits (materials, tank cap,
   unit scale) reuse the bundle in milliseconds.
 
+## JavaTC import and export
+
+The top bar's Import and Export menus each offer JSTC's own session file and
+a JavaTC load file. The JavaTC side lives in `src/javatc/`:
+
+| File | Role |
+| --- | --- |
+| `document.ts` | A JavaTC file's contents, in its own units, with the meaning JavaTC gives each field. |
+| `parse.ts` / `serialize.ts` | File text to document and back (JavaTC 13.x and JavaTC 3D load files, and the older load script). |
+| `rules.ts` | JavaTC's own constants and acceptance tests (AWG sizes, object limits, what it refuses to run). |
+| `import.ts` | Document to JSTC coil. |
+| `export.ts` | JSTC coil to document. |
+
+Two rules govern the translation:
+
+- **Import reproduces JavaTC's geometry.** Every winding, toroid and sphere
+  lands where JavaTC's documentation places it. What JavaTC leaves open in
+  JSTC is asked of the user, never guessed: a thickness for each
+  zero-thickness disc and cylinder, and the simulation domain when JavaTC's
+  surroundings are not one grounded cylinder. The only value ever invented
+  is JSTC's default secondary, for a file that has none, and the import
+  review says so.
+- **Export never approximates.** A part of the coil is written only when
+  JavaTC can represent it exactly; otherwise it is left out and named in a
+  confirmation dialog before anything is saved.
+
+Several JavaTC file keys do not mean what their names suggest (`t.inner` is
+a toroid's tube diameter, `c.radius` a cylinder's diameter, a ribbon
+primary's heights its bottom edge). The reference data in
+`src/javatc/__fixtures__/` was produced by JavaTC's own code, and the tests
+check the importer against it; `api/tests/api/test_javatc_import.py` then
+solves the imported JavaTC demo coil and compares it with JavaTC's results.
+
 ## Scripts
 
 ```bash
