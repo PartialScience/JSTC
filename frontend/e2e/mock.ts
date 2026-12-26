@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Download, Page } from '@playwright/test';
 
 import { DISCLAIMER_STORAGE_KEY, DISCLAIMER_VERSION } from '../src/state/aiDisclaimer';
 
@@ -134,12 +134,32 @@ async function acknowledgeDisclaimer(page: Page): Promise<void> {
   );
 }
 
+/** Take away the browser's native file dialogs, which a test cannot drive.
+ *  The app then opens files through an ordinary file chooser and saves them
+ *  as downloads - both of which Playwright can observe. */
+async function forceClassicFileDialogs(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    for (const name of ['showOpenFilePicker', 'showSaveFilePicker']) {
+      delete (window as unknown as Record<string, unknown>)[name];
+      delete (Window.prototype as unknown as Record<string, unknown>)[name];
+    }
+  });
+}
+
+interface MockOptions {
+  /** Load as a first-time visitor, with the AI-use disclaimer showing. */
+  firstVisit?: boolean;
+  /** Leave the native file dialogs in place (for a test that stubs them). */
+  nativeFileDialogs?: boolean;
+}
+
 export async function installMockApi(
   page: Page,
-  { firstVisit = false }: { firstVisit?: boolean } = {},
+  { firstVisit = false, nativeFileDialogs = false }: MockOptions = {},
 ): Promise<MockStats> {
   const stats: MockStats = { matrices: 0, analyze: 0, impedance: 0, spice: 0, field: 0 };
   if (!firstVisit) await acknowledgeDisclaimer(page);
+  if (!nativeFileDialogs) await forceClassicFileDialogs(page);
 
   await page.route('**/simulation/matrices', async (route) => {
     stats.matrices += 1;
@@ -235,4 +255,32 @@ export async function installMockApi(
   });
 
   return stats;
+}
+
+type FormatId = 'jstc' | 'javatc';
+type PickedFile = string | { name: string; mimeType: string; buffer: Buffer };
+
+/** Open a file through the top bar's Open menu (classic file chooser). */
+export async function openCoilFile(page: Page, format: FormatId, file: PickedFile): Promise<void> {
+  await page.getByTestId('topbar-open').click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId(`topbar-open-${format}`).click(),
+  ]);
+  await chooser.setFiles(file);
+}
+
+/** Choose a format in the top bar's Save menu. Resolves to the download when
+ *  the save goes straight through; pass `confirm` for a save that first asks
+ *  the user to accept what it leaves out. */
+export async function saveCoilFile(
+  page: Page,
+  format: FormatId,
+  { confirm = false }: { confirm?: boolean } = {},
+): Promise<Download> {
+  await page.getByTestId('topbar-save').click();
+  const download = page.waitForEvent('download');
+  await page.getByTestId(`topbar-save-${format}`).click();
+  if (confirm) await page.getByTestId('save-loss-confirm').click();
+  return download;
 }

@@ -1,178 +1,121 @@
 /**
  * The top bar: whole-session actions that sit above the editor. Load the demo
- * coil or a blank one, or import/export a coil in one of two formats:
+ * coil or a blank one, or open/save a coil file in any of the formats in
+ * `files/registry.ts`.
  *
- *  - JSTC's own session file (`.jstc`), which round-trips the *whole* session
- *    — geometry plus the last computed outputs and their cached matrix bundle
- *    — so a reloaded coil shows results without recomputing.
- *  - A JavaTC load file, for moving a design between the two programs. Import
- *    may first ask the user what JavaTC's model leaves open; export first
- *    confirms anything JavaTC cannot represent (see src/javatc/).
+ * The bar knows the open and save FLOWS, not the formats. Opening reads the
+ * chosen file through its format, which either yields a session or asks to
+ * show a review first. Saving writes the session through the format and, if
+ * the format had to leave something out, confirms that with the user before
+ * any file is written. Where the file goes is the browser's business (see
+ * `files/fileAccess.ts`).
  *
  * All loads go through the store's `loadSession`, so each is a single undo
  * step and sets the stale/up-to-date state correctly.
  */
-import { useRef, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { blankCoil, defaultCoil } from '../domain/coil';
-import type { JavaTcDocument } from '../javatc/document';
-import { exportToJavaTc } from '../javatc/export';
-import {
-  importJavaTc,
-  planJavaTcImport,
-  planNeedsReview,
-  type JavaTcImportPlan,
-  type JavaTcImportResult,
-} from '../javatc/import';
-import { JavaTcFormatError, parseJavaTc } from '../javatc/parse';
-import { serializeJavaTc } from '../javatc/serialize';
+import { CoilFormatError, type CoilFormat, type CoilSession } from '../files/coilFormat';
+import { forgetFile, openCoilFile, rememberFile, saveCoilFile } from '../files/fileAccess';
+import { COIL_FORMATS } from '../files/registry';
 import { useEditorStore } from '../state/store';
-import {
-  CoilFileError,
-  exportFilename,
-  parseSession,
-  serializeSession,
-} from '../state/coilFile';
-import { JavaTcExportDialog } from './JavaTcExportDialog';
-import { JavaTcImportDialog } from './JavaTcImportDialog';
 import { MenuButton } from './MenuButton';
+import { SaveLossDialog } from './SaveLossDialog';
 
 type Notice = { kind: 'error' | 'info'; text: string } | null;
 
-/** A JavaTC import waiting on the user's review. */
-interface PendingJavaTcImport {
-  fileName: string;
-  document: JavaTcDocument;
-  plan: JavaTcImportPlan;
-}
-
-/** A JavaTC export waiting on the user's confirmation of what it leaves out. */
-interface PendingJavaTcExport {
+/** A save waiting on the user's confirmation of what it leaves out. */
+interface PendingSave {
+  format: CoilFormat;
   text: string;
   losses: string[];
 }
 
-/** JavaTC's file picker takes any name; `.txt` opens anywhere. */
-const JAVATC_EXPORT_FILENAME = 'coil-javatc.txt';
-
-function downloadText(text: string, filename: string, mimeType: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/** Does this text parse as a JavaTC file? Used only to point a user who
- *  picked the wrong import at the right one. */
-function looksLikeJavaTc(text: string): boolean {
-  try {
-    parseJavaTc(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
+const errorDetail = (err: unknown) => (err instanceof Error ? ` ${err.message}` : '');
 
 /** `dirty` (results stale vs. the coil) is derived by the analysis hook, so
- *  it is passed in — it becomes the exported session's `stale` flag. */
+ *  it is passed in — it becomes the saved session's `stale` flag. */
 export function TopBar({ dirty }: { dirty: boolean }) {
   const loadSession = useEditorStore((s) => s.loadSession);
-  const fileInput = useRef<HTMLInputElement | null>(null);
-  const javaTcFileInput = useRef<HTMLInputElement | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
-  const [pendingImport, setPendingImport] = useState<PendingJavaTcImport | null>(null);
-  const [pendingExport, setPendingExport] = useState<PendingJavaTcExport | null>(null);
+  const [review, setReview] = useState<ReactNode>(null);
+  const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
 
-  const loadDemo = () => {
-    loadSession({ coil: defaultCoil(), analysis: null, stale: false });
+  const loadFresh = (coil: CoilSession['coil']) => {
+    loadSession({ coil, analysis: null, stale: false });
+    forgetFile();
     setNotice(null);
   };
 
-  const loadNew = () => {
-    loadSession({ coil: blankCoil(), analysis: null, stale: false });
-    setNotice(null);
-  };
-
-  const exportSession = () => {
-    const { coil, analysis, unitPrefs } = useEditorStore.getState();
-    const text = serializeSession({ coil, analysis, stale: dirty, unitPrefs });
-    downloadText(text, exportFilename(), 'application/json');
-  };
-
-  const downloadJavaTc = (text: string) => downloadText(text, JAVATC_EXPORT_FILENAME, 'text/plain');
-
-  const exportJavaTc = () => {
-    const { coil, unitPrefs } = useEditorStore.getState();
-    const { document: javaTc, losses } = exportToJavaTc(
-      coil,
-      unitPrefs.system === 'imperial' ? 'in' : 'cm',
-    );
-    const text = serializeJavaTc(javaTc);
-    if (losses.length > 0) {
-      setPendingExport({ text, losses });
+  const open = async (format: CoilFormat) => {
+    let file;
+    try {
+      file = await openCoilFile(format);
+    } catch (err) {
+      setNotice({ kind: 'error', text: `Could not open the file.${errorDetail(err)}` });
       return;
     }
-    downloadJavaTc(text);
-    setNotice({ kind: 'info', text: 'Exported to JavaTC with nothing left out.' });
-  };
-
-  const confirmJavaTcExport = () => {
-    if (pendingExport) downloadJavaTc(pendingExport.text);
-    setPendingExport(null);
-  };
-
-  const finishJavaTcImport = ({ coil, unitPrefs }: JavaTcImportResult) => {
-    loadSession({ coil, analysis: null, stale: false, unitPrefs });
-    setPendingImport(null);
-    setNotice(null);
-  };
-
-  const onJavaTcFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    // Reset the input so choosing the same file again re-triggers onChange.
-    e.target.value = '';
     if (!file) return;
+
+    /** Load a session read from the file; the file becomes the current one. */
+    const load = (session: CoilSession, notices: string[]) => {
+      loadSession(session);
+      rememberFile(file.name, file.handle);
+      setReview(null);
+      setNotice(notices.length > 0 ? { kind: 'info', text: notices.join(' ') } : null);
+    };
+
     try {
-      const javaTc = parseJavaTc(await file.text());
-      const plan = planJavaTcImport(javaTc);
-      if (planNeedsReview(plan)) {
-        setPendingImport({ fileName: file.name, document: javaTc, plan });
+      const result = format.read(file.text);
+      if (result.status === 'ready') {
+        load(result.session, result.notices);
       } else {
-        finishJavaTcImport(importJavaTc(javaTc, { thicknesses: {}, domain: null }));
+        setReview(
+          result.render({
+            fileName: file.name,
+            onAccept: (session) => load(session, []),
+            onCancel: () => setReview(null),
+          }),
+        );
       }
     } catch (err) {
-      const text =
-        err instanceof JavaTcFormatError
-          ? `${err.message} To open a JSTC file, use Import JSTC File.`
-          : `Could not import "${file.name}".`;
+      // A file of another format was picked: say which action opens it.
+      const other = COIL_FORMATS.find((f) => f !== format && f.recognizes(file.text));
+      const text = other
+        ? `This is a ${other.name} file. To open it, use ${other.openLabel}.`
+        : err instanceof CoilFormatError
+          ? err.message
+          : `Could not open "${file.name}".`;
       setNotice({ kind: 'error', text });
     }
   };
 
-  const onFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    // Reset the input so choosing the same file again re-triggers onChange.
-    e.target.value = '';
-    if (!file) return;
-    const fileText = await file.text();
+  const writeFile = async (format: CoilFormat, text: string, exact: boolean) => {
     try {
-      const session = parseSession(fileText);
-      loadSession(session);
+      const name = await saveCoilFile(format, text);
+      if (name === null) return;
+      // Only a format that can lose information needs to say it did not.
       setNotice(
-        session.warnings.length
-          ? { kind: 'info', text: session.warnings.join(' ') }
+        format.lossy && exact
+          ? { kind: 'info', text: `Saved "${name}" with nothing left out.` }
           : null,
       );
     } catch (err) {
-      const text = looksLikeJavaTc(fileText)
-        ? 'This is a JavaTC file. To open it, use Import From JavaTC.'
-        : err instanceof CoilFileError
-          ? err.message
-          : `Could not import "${file.name}".`;
-      setNotice({ kind: 'error', text });
+      setNotice({ kind: 'error', text: `Could not save the file.${errorDetail(err)}` });
     }
+  };
+
+  const save = (format: CoilFormat) => {
+    const { coil, analysis, unitPrefs } = useEditorStore.getState();
+    const { text, losses } = format.write({ coil, analysis, stale: dirty, unitPrefs });
+    if (losses.length > 0) setPendingSave({ format, text, losses });
+    else void writeFile(format, text, true);
+  };
+
+  const confirmPendingSave = () => {
+    if (pendingSave) void writeFile(pendingSave.format, pendingSave.text, false);
+    setPendingSave(null);
   };
 
   return (
@@ -182,53 +125,41 @@ export function TopBar({ dirty }: { dirty: boolean }) {
         JSTC
       </div>
       <div className="topbar-group">
-        <button type="button" className="topbar-btn" data-testid="topbar-demo" onClick={loadDemo}>
+        <button
+          type="button"
+          className="topbar-btn"
+          data-testid="topbar-demo"
+          onClick={() => loadFresh(defaultCoil())}
+        >
           Demo coil
         </button>
-        <button type="button" className="topbar-btn" data-testid="topbar-new" onClick={loadNew}>
+        <button
+          type="button"
+          className="topbar-btn"
+          data-testid="topbar-new"
+          onClick={() => loadFresh(blankCoil())}
+        >
           New coil
         </button>
         <MenuButton
-          label="Import"
+          label="Open"
           className="topbar-btn"
-          testId="topbar-import"
-          actions={[
-            { id: 'jstc', label: 'Import JSTC File', onSelect: () => fileInput.current?.click() },
-            {
-              id: 'javatc',
-              label: 'Import From JavaTC',
-              onSelect: () => javaTcFileInput.current?.click(),
-            },
-          ]}
+          testId="topbar-open"
+          actions={COIL_FORMATS.map((format) => ({
+            id: format.id,
+            label: format.openLabel,
+            onSelect: () => void open(format),
+          }))}
         />
         <MenuButton
-          label="Export"
+          label="Save"
           className="topbar-btn"
-          testId="topbar-export"
-          actions={[
-            { id: 'jstc', label: 'Export to JSTC Format', onSelect: exportSession },
-            {
-              id: 'javatc',
-              label: 'Export to JavaTC (may lose information)',
-              onSelect: exportJavaTc,
-            },
-          ]}
-        />
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".jstc,.json,application/json"
-          data-testid="topbar-file-input"
-          style={{ display: 'none' }}
-          onChange={onFileChosen}
-        />
-        {/* JavaTC saves its load files without an extension, so accept anything. */}
-        <input
-          ref={javaTcFileInput}
-          type="file"
-          data-testid="topbar-javatc-file-input"
-          style={{ display: 'none' }}
-          onChange={onJavaTcFileChosen}
+          testId="topbar-save"
+          actions={COIL_FORMATS.map((format) => ({
+            id: format.id,
+            label: format.saveLabel,
+            onSelect: () => save(format),
+          }))}
         />
       </div>
 
@@ -265,20 +196,13 @@ export function TopBar({ dirty }: { dirty: boolean }) {
         </div>
       )}
 
-      {pendingImport && (
-        <JavaTcImportDialog
-          fileName={pendingImport.fileName}
-          document={pendingImport.document}
-          plan={pendingImport.plan}
-          onCancel={() => setPendingImport(null)}
-          onImport={finishJavaTcImport}
-        />
-      )}
-      {pendingExport && (
-        <JavaTcExportDialog
-          losses={pendingExport.losses}
-          onCancel={() => setPendingExport(null)}
-          onConfirm={confirmJavaTcExport}
+      {review}
+      {pendingSave && (
+        <SaveLossDialog
+          formatName={pendingSave.format.name}
+          losses={pendingSave.losses}
+          onCancel={() => setPendingSave(null)}
+          onConfirm={confirmPendingSave}
         />
       )}
     </div>

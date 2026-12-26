@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 
-import { installMockApi } from './mock';
+import { installMockApi, openCoilFile, saveCoilFile } from './mock';
 
 // The store is exposed on window in dev builds (see state/store.ts).
 declare global {
@@ -51,11 +51,7 @@ test('Export then import round-trips the session, restoring outputs without reco
   await expect(page.getByTestId('results-status')).toHaveText('up to date');
 
   // Export the session to a file.
-  await page.getByTestId('topbar-export').click();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByTestId('topbar-export-jstc').click(),
-  ]);
+  const download = await saveCoilFile(page, 'jstc');
   const path = await download.path();
   expect(download.suggestedFilename()).toMatch(/\.jstc$/);
   const saved = JSON.parse(readFileSync(path, 'utf8'));
@@ -68,14 +64,14 @@ test('Export then import round-trips the session, restoring outputs without reco
   await expect(page.getByTestId('res-fres')).toHaveText('—');
 
   // ...then import the saved file: outputs come back with no re-run.
-  await page.getByTestId('topbar-file-input').setInputFiles(path);
+  await openCoilFile(page, 'jstc', path);
   await expect(page.getByTestId('res-fres')).toHaveText('231 kHz');
   await expect(page.getByTestId('results-status')).toHaveText('up to date');
 });
 
 test('importing an unreadable file shows a dismissible notice, not a crash', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('topbar-file-input').setInputFiles({
+  await openCoilFile(page, 'jstc', {
     name: 'junk.jstc',
     mimeType: 'application/json',
     buffer: Buffer.from('this is not json'),
@@ -135,11 +131,7 @@ test('importing from JavaTC asks for the disc thickness, then loads the coil', a
   await page.goto('/');
   await page.getByTestId('topbar-new').click();
 
-  await page.getByTestId('topbar-import').click();
-  await expect(page.getByTestId('topbar-import-javatc')).toHaveText('Import From JavaTC');
-  await page.keyboard.press('Escape');
-
-  await page.getByTestId('topbar-javatc-file-input').setInputFiles({
+  await openCoilFile(page, 'javatc', {
     name: 'SavedCoil',
     mimeType: 'text/plain',
     buffer: Buffer.from(JAVATC_DEMO),
@@ -165,18 +157,14 @@ test('exporting a coil JavaTC cannot fully represent confirms what is lost first
   page,
 }) => {
   await page.goto('/');
-  // The demo coil maps exactly: it downloads with no confirmation.
-  await page.getByTestId('topbar-export').click();
-  const [exact] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByTestId('topbar-export-javatc').click(),
-  ]);
-  expect(exact.suggestedFilename()).toBe('coil-javatc.txt');
+  // The demo coil maps exactly: it saves with no confirmation.
+  const exact = await saveCoilFile(page, 'javatc');
+  expect(exact.suggestedFilename()).toBe('coil.txt');
   expect(readFileSync(await exact.path(), 'utf8')).toContain('t.outer=53.34,'); // SI display units export in cm
   await expect(page.getByTestId('topbar-notice')).toContainText('nothing left out');
 
   // Bring in a coil with a disc: its solid rectangle has no JavaTC form.
-  await page.getByTestId('topbar-javatc-file-input').setInputFiles({
+  await openCoilFile(page, 'javatc', {
     name: 'SavedCoil',
     mimeType: 'text/plain',
     buffer: Buffer.from(JAVATC_DEMO),
@@ -184,21 +172,73 @@ test('exporting a coil JavaTC cannot fully represent confirms what is lost first
   await page.getByTestId('javatc-import-thickness-disc-1').fill('0.0625');
   await page.getByTestId('javatc-import-confirm').click();
 
-  await page.getByTestId('topbar-export').click();
-  await page.getByTestId('topbar-export-javatc').click();
-  const losses = page.getByTestId('javatc-export-losses');
+  await page.getByTestId('topbar-save').click();
+  await page.getByTestId('topbar-save-javatc').click();
+  const losses = page.getByTestId('save-loss-list');
   await expect(losses).toContainText('Topload #2 has a shape JavaTC cannot represent exactly');
 
-  // Backing out exports nothing; confirming exports the rest.
-  await page.getByTestId('javatc-export-cancel').click();
-  await expect(page.getByTestId('javatc-export-dialog')).toHaveCount(0);
-  await page.getByTestId('topbar-export').click();
-  await page.getByTestId('topbar-export-javatc').click();
-  const [lossy] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByTestId('javatc-export-confirm').click(),
-  ]);
+  // Backing out saves nothing; confirming saves the rest, under the name of
+  // the file that was opened.
+  await page.getByTestId('save-loss-cancel').click();
+  await expect(page.getByTestId('save-loss-dialog')).toHaveCount(0);
+  const lossy = await saveCoilFile(page, 'javatc', { confirm: true });
+  expect(lossy.suggestedFilename()).toBe('SavedCoil.txt');
   const text = readFileSync(await lossy.path(), 'utf8');
   expect(text).toContain('t.inner=6.25,');
   expect(text).not.toContain('d.outer');
+});
+
+test('saving goes through the browser save dialog, offered as the opened file', async ({
+  browser,
+}) => {
+  // The native dialogs cannot be driven, so stand in for them: record what
+  // the app asks for and what it writes.
+  const page = await browser.newPage();
+  await installMockApi(page, { nativeFileDialogs: true });
+  await page.addInitScript(() => {
+    const log: { suggestedName?: string; written?: string }[] = [];
+    Object.assign(window, {
+      __saves: log,
+      showSaveFilePicker: async (options: { suggestedName?: string }) => {
+        const entry: (typeof log)[number] = { suggestedName: options.suggestedName };
+        log.push(entry);
+        return {
+          kind: 'file',
+          name: 'renamed in the dialog.jstc',
+          // The app streams the file into the handle, as it would to disk.
+          createWritable: async () => {
+            const decoder = new TextDecoder();
+            let text = '';
+            return new WritableStream<Uint8Array>({
+              write(chunk) {
+                text += decoder.decode(chunk, { stream: true });
+              },
+              close() {
+                entry.written = text + decoder.decode();
+              },
+            });
+          },
+        };
+      },
+    });
+  });
+  await page.goto('/');
+  const saves = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __saves: { suggestedName?: string; written?: string }[] }).__saves,
+    );
+
+  await page.getByTestId('topbar-save').click();
+  await page.getByTestId('topbar-save-jstc').click();
+  await expect.poll(async () => (await saves())[0]?.written).toBeDefined();
+  expect((await saves())[0]!.suggestedName).toBe('coil.jstc');
+  expect(JSON.parse((await saves())[0]!.written!).format).toBe('jstc-coil');
+
+  // The file chosen in the dialog is what the next save is offered as.
+  await page.getByTestId('topbar-save').click();
+  await page.getByTestId('topbar-save-jstc').click();
+  await expect.poll(async () => (await saves()).length).toBe(2);
+  expect((await saves())[1]!.suggestedName).toBe('renamed in the dialog.jstc');
+  await page.close();
 });

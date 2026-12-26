@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fileOpen, fileSave } from 'browser-fs-access';
 
 import type { GeometrySchema } from '../api/client';
 import { blankCoil, defaultCoil } from '../domain/coil';
+import { forgetFile } from '../files/fileAccess';
 import { DEMO_FILE, EVERYTHING_FILE } from '../javatc/__fixtures__/javatcReference';
 import { parseJavaTc } from '../javatc/parse';
 import { serializeSession } from '../state/coilFile';
@@ -10,10 +12,16 @@ import { useEditorStore } from '../state/store';
 import { defaultUnitPrefs } from '../units/units';
 import { TopBar } from './TopBar';
 
+// The browser's file dialogs, replaced by a queue of files to "pick" and a
+// record of what was "saved".
+vi.mock('browser-fs-access', () => ({ fileOpen: vi.fn(), fileSave: vi.fn() }));
+
 const INCH = 0.0254;
 
-/** Text of every file the bar handed to the browser as a download. */
-let downloads: { name: string; text: string }[];
+type FormatId = 'jstc' | 'javatc';
+
+/** Every file the bar saved: the name it was offered as, and its text. */
+let saved: { name: string; text: string }[];
 
 beforeEach(() => {
   useEditorStore.setState({
@@ -24,47 +32,43 @@ beforeEach(() => {
     past: [],
     future: [],
   });
-  downloads = [];
-  const blobs = new Map<string, Blob>();
-  vi.stubGlobal('URL', {
-    ...URL,
-    createObjectURL: (blob: Blob) => {
-      const url = `blob:test-${blobs.size}`;
-      blobs.set(url, blob);
-      return url;
-    },
-    revokeObjectURL: () => {},
-  });
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    const blob = blobs.get(this.href);
-    if (!blob) return;
-    void blob.text().then((text) => downloads.push({ name: this.download, text }));
+  window.sessionStorage.clear();
+  forgetFile();
+  saved = [];
+  // Saving succeeds as a download would: under the offered name, no handle.
+  vi.mocked(fileSave).mockImplementation(async (blob, options) => {
+    const name = (Array.isArray(options) ? options[0] : options)?.fileName ?? '';
+    saved.push({ name, text: await (blob as Blob).text() });
+    return null;
   });
 });
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  vi.resetAllMocks();
 });
 
 const coil = () => useEditorStore.getState().coil;
 
-function choose(menu: 'import' | 'export', item: 'jstc' | 'javatc') {
+const cancelled = () => new DOMException('The user aborted a request.', 'AbortError');
+
+function choose(menu: 'open' | 'save', format: FormatId) {
   fireEvent.click(screen.getByTestId(`topbar-${menu}`));
-  fireEvent.click(screen.getByTestId(`topbar-${menu}-${item}`));
+  fireEvent.click(screen.getByTestId(`topbar-${menu}-${format}`));
 }
 
-function pickFile(testId: string, name: string, text: string) {
-  fireEvent.change(screen.getByTestId(testId), {
-    target: { files: [new File([text], name, { type: 'text/plain' })] },
-  });
+/** Open `text` as a file through a format's Open action, and wait for the
+ *  bar to have read it. */
+async function openFile(format: FormatId, name: string, text: string) {
+  const file = new File([text], name, { type: 'text/plain' });
+  const read = vi.spyOn(file, 'text');
+  vi.mocked(fileOpen).mockResolvedValueOnce(file);
+  choose('open', format);
+  await waitFor(() => expect(read).toHaveBeenCalled());
+  await read.mock.results[0]!.value;
 }
 
-const pickJavaTc = (text: string, name = 'SavedCoil') =>
-  pickFile('topbar-javatc-file-input', name, text);
+const pickJavaTc = (text: string, name = 'SavedCoil') => openFile('javatc', name, text);
 
 const type = (testId: string, text: string) =>
   fireEvent.change(screen.getByTestId(testId), { target: { value: text } });
@@ -84,44 +88,68 @@ const SIMPLE_FILE = [
 ].join(',\n');
 
 describe('TopBar menus', () => {
-  it('offers both formats under Import and under Export', () => {
+  it('offers every format under Open and under Save', () => {
     render(<TopBar dirty={false} />);
-    fireEvent.click(screen.getByTestId('topbar-import'));
-    expect(screen.getByTestId('topbar-import-jstc')).toHaveTextContent('Import JSTC File');
-    expect(screen.getByTestId('topbar-import-javatc')).toHaveTextContent('Import From JavaTC');
-    fireEvent.click(screen.getByTestId('topbar-import'));
-    expect(screen.queryByTestId('topbar-import-menu')).toBeNull();
+    fireEvent.click(screen.getByTestId('topbar-open'));
+    expect(screen.getByTestId('topbar-open-jstc')).toHaveTextContent('Open JSTC File');
+    expect(screen.getByTestId('topbar-open-javatc')).toHaveTextContent('Import From JavaTC');
+    fireEvent.click(screen.getByTestId('topbar-open'));
+    expect(screen.queryByTestId('topbar-open-menu')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('topbar-export'));
-    expect(screen.getByTestId('topbar-export-jstc')).toHaveTextContent('Export to JSTC Format');
-    expect(screen.getByTestId('topbar-export-javatc')).toHaveTextContent(
+    fireEvent.click(screen.getByTestId('topbar-save'));
+    expect(screen.getByTestId('topbar-save-jstc')).toHaveTextContent('Save as JSTC File');
+    expect(screen.getByTestId('topbar-save-javatc')).toHaveTextContent(
       'Export to JavaTC (may lose information)',
     );
   });
 
-  it('opens the matching file picker for each import format', () => {
+  it('asks the browser for a file of the chosen format', async () => {
+    vi.mocked(fileOpen).mockRejectedValue(cancelled());
     render(<TopBar dirty={false} />);
-    const jstc = vi.spyOn(screen.getByTestId('topbar-file-input'), 'click');
-    const javaTc = vi.spyOn(screen.getByTestId('topbar-javatc-file-input'), 'click');
-    choose('import', 'jstc');
-    expect(jstc).toHaveBeenCalledTimes(1);
-    expect(javaTc).not.toHaveBeenCalled();
-    choose('import', 'javatc');
-    expect(javaTc).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId('topbar-import-menu')).toBeNull();
+    choose('open', 'jstc');
+    await waitFor(() => expect(fileOpen).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(fileOpen).mock.calls[0]![0]).toMatchObject({
+      description: 'JSTC coil',
+      extensions: ['.jstc', '.json'],
+    });
+    // JavaTC saves its files without an extension, so its dialog filters nothing.
+    choose('open', 'javatc');
+    await waitFor(() => expect(fileOpen).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(fileOpen).mock.calls[1]![0]).not.toHaveProperty('extensions');
+    expect(screen.queryByTestId('topbar-open-menu')).toBeNull();
+  });
+
+  it('does nothing when the user cancels the open dialog', async () => {
+    vi.mocked(fileOpen).mockRejectedValue(cancelled());
+    render(<TopBar dirty={false} />);
+    choose('open', 'jstc');
+    await waitFor(() => expect(fileOpen).toHaveBeenCalled());
+    expect(screen.queryByTestId('topbar-notice')).toBeNull();
+    expect(coil()).toEqual(defaultCoil());
+  });
+
+  it('reports a file the browser could not open', async () => {
+    vi.mocked(fileOpen).mockRejectedValue(new Error('Permission denied.'));
+    render(<TopBar dirty={false} />);
+    choose('open', 'jstc');
+    expect(await screen.findByTestId('topbar-notice')).toHaveTextContent(
+      'Could not open the file. Permission denied.',
+    );
   });
 });
 
 describe('JSTC format', () => {
-  it('exports the session file', async () => {
+  it('saves the session, offered as coil.jstc', async () => {
     render(<TopBar dirty={false} />);
-    choose('export', 'jstc');
-    await waitFor(() => expect(downloads).toHaveLength(1));
-    expect(downloads[0]!.name).toBe('coil.jstc');
-    expect(JSON.parse(downloads[0]!.text).format).toBe('jstc-coil');
+    choose('save', 'jstc');
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.name).toBe('coil.jstc');
+    expect(JSON.parse(saved[0]!.text).format).toBe('jstc-coil');
+    // A format that keeps everything has nothing to report.
+    expect(screen.queryByTestId('topbar-notice')).toBeNull();
   });
 
-  it('imports a session file', async () => {
+  it("opens a session file, then offers saves under that file's name", async () => {
     render(<TopBar dirty={false} />);
     const text = serializeSession({
       coil: blankCoil(),
@@ -129,16 +157,66 @@ describe('JSTC format', () => {
       stale: false,
       unitPrefs: defaultUnitPrefs(),
     });
-    pickFile('topbar-file-input', 'coil.jstc', text);
-    await waitFor(() => expect(coil().primary).toBeNull());
+    await openFile('jstc', 'my big coil.jstc', text);
+    expect(coil().primary).toBeNull();
+
+    choose('save', 'jstc');
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.name).toBe('my big coil.jstc');
+    // The same name carries to another format, with that format's extension.
+    choose('save', 'javatc');
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(saved[1]!.name).toBe('my big coil.txt');
   });
 
-  it('points a JavaTC file picked here at the JavaTC import', async () => {
+  it('forgets the file name when a new or demo coil is loaded', async () => {
     render(<TopBar dirty={false} />);
-    pickFile('topbar-file-input', 'SavedCoil', DEMO_FILE);
+    await openFile(
+      'jstc',
+      'my big coil.jstc',
+      serializeSession({
+        coil: blankCoil(),
+        analysis: null,
+        stale: false,
+        unitPrefs: defaultUnitPrefs(),
+      }),
+    );
+    fireEvent.click(screen.getByTestId('topbar-new'));
+    choose('save', 'jstc');
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.name).toBe('coil.jstc');
+  });
+
+  it('keeps quiet when the user cancels the save dialog', async () => {
+    vi.mocked(fileSave).mockRejectedValue(cancelled());
+    render(<TopBar dirty={false} />);
+    choose('save', 'jstc');
+    await waitFor(() => expect(fileSave).toHaveBeenCalled());
+    expect(screen.queryByTestId('topbar-notice')).toBeNull();
+  });
+
+  it('reports a save the browser could not complete', async () => {
+    vi.mocked(fileSave).mockRejectedValue(new Error('Disk full.'));
+    render(<TopBar dirty={false} />);
+    choose('save', 'jstc');
+    expect(await screen.findByTestId('topbar-notice')).toHaveTextContent(
+      'Could not save the file. Disk full.',
+    );
+  });
+
+  it('points a JavaTC file opened here at the JavaTC import', async () => {
+    render(<TopBar dirty={false} />);
+    await openFile('jstc', 'SavedCoil', DEMO_FILE);
     expect(await screen.findByTestId('topbar-notice')).toHaveTextContent(
       'This is a JavaTC file. To open it, use Import From JavaTC.',
     );
+    expect(coil()).toEqual(defaultCoil());
+  });
+
+  it('reports a file that is no format at all', async () => {
+    render(<TopBar dirty={false} />);
+    await openFile('jstc', 'notes.txt', 'this is not a coil');
+    expect(await screen.findByTestId('topbar-notice')).toHaveTextContent('not valid JSON');
     expect(coil()).toEqual(defaultCoil());
   });
 });
@@ -146,7 +224,7 @@ describe('JSTC format', () => {
 describe('importing from JavaTC', () => {
   it('loads a file that needs no review straight away, as one undo step', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(SIMPLE_FILE);
+    await pickJavaTc(SIMPLE_FILE);
     await waitFor(() => expect(coil().primary).toBeNull());
     expect(screen.queryByTestId('javatc-import-dialog')).toBeNull();
     expect(coil().secondary.path).toEqual({
@@ -160,7 +238,7 @@ describe('importing from JavaTC', () => {
 
   it('asks for the disc thickness before loading the demo file', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(DEMO_FILE, 'demo-coil');
+    await pickJavaTc(DEMO_FILE, 'demo-coil');
     const dialog = await screen.findByTestId('javatc-import-dialog');
     expect(within(dialog).getByTestId('javatc-import-file')).toHaveTextContent('demo-coil');
     expect(dialog).toHaveTextContent('Disc 1: inner diameter 0 in, outer diameter 8.25 in');
@@ -188,7 +266,7 @@ describe('importing from JavaTC', () => {
 
   it('accepts a thickness typed with its own unit', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(DEMO_FILE);
+    await pickJavaTc(DEMO_FILE);
     await screen.findByTestId('javatc-import-dialog');
     type('javatc-import-thickness-disc-1', '2 mm');
     fireEvent.click(screen.getByTestId('javatc-import-confirm'));
@@ -205,7 +283,7 @@ describe('importing from JavaTC', () => {
     ['text that is not a length', '3 volts', /expected a length/],
   ])('refuses %s as a thickness', async (_label, text, message) => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(DEMO_FILE);
+    await pickJavaTc(DEMO_FILE);
     const dialog = await screen.findByTestId('javatc-import-dialog');
     type('javatc-import-thickness-disc-1', text);
     expect(dialog).toHaveTextContent(message);
@@ -214,7 +292,7 @@ describe('importing from JavaTC', () => {
 
   it('leaves the coil alone when the review is cancelled', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(DEMO_FILE);
+    await pickJavaTc(DEMO_FILE);
     await screen.findByTestId('javatc-import-dialog');
     fireEvent.click(screen.getByTestId('javatc-import-cancel'));
     expect(screen.queryByTestId('javatc-import-dialog')).toBeNull();
@@ -224,7 +302,7 @@ describe('importing from JavaTC', () => {
 
   it('dismisses the review on Escape', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(DEMO_FILE);
+    await pickJavaTc(DEMO_FILE);
     const dialog = await screen.findByTestId('javatc-import-dialog');
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByTestId('javatc-import-dialog')).toBeNull();
@@ -233,7 +311,7 @@ describe('importing from JavaTC', () => {
 
   it('asks for the domain, explaining the surroundings, and shares one thickness', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(EVERYTHING_FILE);
+    await pickJavaTc(EVERYTHING_FILE);
     const dialog = await screen.findByTestId('javatc-import-dialog');
 
     const surroundings = within(dialog).getByTestId('javatc-import-surroundings');
@@ -270,7 +348,7 @@ describe('importing from JavaTC', () => {
 
   it('uses the unit-aware length field of the parameter sidebar', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(EVERYTHING_FILE);
+    await pickJavaTc(EVERYTHING_FILE);
     await screen.findByTestId('javatc-import-dialog');
     const radius = screen.getByTestId('javatc-import-domain-radius');
     // At rest: the number, in the file's unit.
@@ -289,7 +367,7 @@ describe('importing from JavaTC', () => {
 
   it('lets each object have its own thickness', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(EVERYTHING_FILE);
+    await pickJavaTc(EVERYTHING_FILE);
     await screen.findByTestId('javatc-import-dialog');
     fireEvent.click(screen.getByTestId('javatc-import-same-thickness'));
     expect(screen.queryByTestId('javatc-import-thickness-all')).toBeNull();
@@ -313,7 +391,7 @@ describe('importing from JavaTC', () => {
 
   it('shows the warning and adds the default secondary when the file has none', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc(
+    await pickJavaTc(
       [
         'units=0',
         'g_radius=100',
@@ -339,29 +417,38 @@ describe('importing from JavaTC', () => {
     expect(coil().toploads).toHaveLength(1);
   });
 
-  it('rejects a file that is not a JavaTC file, pointing at the JSTC import', async () => {
+  it('points a JSTC file opened here at the JSTC open action', async () => {
     render(<TopBar dirty={false} />);
-    pickJavaTc('{"format":"jstc-coil"}', 'coil.jstc');
+    await pickJavaTc('{"format":"jstc-coil","coil":{}}', 'coil.jstc');
     expect(await screen.findByTestId('topbar-notice')).toHaveTextContent(
-      'This file does not look like a JavaTC coil file: it has no units field. To open a JSTC file, use Import JSTC File.',
+      'This is a JSTC file. To open it, use Open JSTC File.',
+    );
+    expect(coil()).toEqual(defaultCoil());
+  });
+
+  it('rejects a file that is no format at all', async () => {
+    render(<TopBar dirty={false} />);
+    await pickJavaTc('just some notes', 'notes.txt');
+    expect(await screen.findByTestId('topbar-notice')).toHaveTextContent(
+      'This file does not look like a JavaTC coil file: it has no units field.',
     );
     expect(coil()).toEqual(defaultCoil());
   });
 });
 
 describe('exporting to JavaTC', () => {
-  it('downloads at once, saying nothing was left out, when the coil maps exactly', async () => {
+  it('saved at once, saying nothing was left out, when the coil maps exactly', async () => {
     render(<TopBar dirty={false} />);
-    choose('export', 'javatc');
-    expect(screen.queryByTestId('javatc-export-dialog')).toBeNull();
-    await waitFor(() => expect(downloads).toHaveLength(1));
-    expect(downloads[0]!.name).toBe('coil-javatc.txt');
+    choose('save', 'javatc');
+    expect(screen.queryByTestId('save-loss-dialog')).toBeNull();
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.name).toBe('coil.txt');
     expect(screen.getByTestId('topbar-notice')).toHaveTextContent(
-      'Exported to JavaTC with nothing left out.',
+      'Saved "coil.txt" with nothing left out.',
     );
 
     // SI display units export in centimetres; the file reads back as the coil.
-    const doc = parseJavaTc(downloads[0]!.text);
+    const doc = parseJavaTc(saved[0]!.text);
     expect(doc.units).toBe('cm');
     expect(doc.secondary.radius1).toBeCloseTo(5.7658, 9);
     expect(doc.toroids).toHaveLength(1);
@@ -370,10 +457,10 @@ describe('exporting to JavaTC', () => {
   it('exports in inches when the display units are imperial', async () => {
     useEditorStore.setState({ unitPrefs: { ...defaultUnitPrefs(), system: 'imperial' } });
     render(<TopBar dirty={false} />);
-    choose('export', 'javatc');
-    await waitFor(() => expect(downloads).toHaveLength(1));
-    expect(parseJavaTc(downloads[0]!.text).units).toBe('in');
-    expect(downloads[0]!.text).toContain('s_radius1=2.27,');
+    choose('save', 'javatc');
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(parseJavaTc(saved[0]!.text).units).toBe('in');
+    expect(saved[0]!.text).toContain('s_radius1=2.27,');
   });
 
   const withLossyCoil = () => {
@@ -402,19 +489,19 @@ describe('exporting to JavaTC', () => {
   it('lists what will be lost and waits for confirmation', async () => {
     withLossyCoil();
     render(<TopBar dirty={false} />);
-    choose('export', 'javatc');
-    const losses = within(await screen.findByTestId('javatc-export-dialog')).getByTestId(
-      'javatc-export-losses',
+    choose('save', 'javatc');
+    const losses = within(await screen.findByTestId('save-loss-dialog')).getByTestId(
+      'save-loss-list',
     );
     expect(within(losses).getAllByRole('listitem')).toHaveLength(2);
     expect(losses).toHaveTextContent('The secondary follows a curved path');
     expect(losses).toHaveTextContent('Topload #2 has a shape JavaTC cannot represent exactly');
-    expect(downloads).toHaveLength(0);
+    expect(saved).toHaveLength(0);
 
-    fireEvent.click(screen.getByTestId('javatc-export-confirm'));
-    expect(screen.queryByTestId('javatc-export-dialog')).toBeNull();
-    await waitFor(() => expect(downloads).toHaveLength(1));
-    const doc = parseJavaTc(downloads[0]!.text);
+    fireEvent.click(screen.getByTestId('save-loss-confirm'));
+    expect(screen.queryByTestId('save-loss-dialog')).toBeNull();
+    await waitFor(() => expect(saved).toHaveLength(1));
+    const doc = parseJavaTc(saved[0]!.text);
     // The curved secondary is absent, not straightened.
     expect(doc.secondary).toMatchObject({
       radius1: 0,
@@ -430,12 +517,12 @@ describe('exporting to JavaTC', () => {
   it('exports nothing when the user backs out', async () => {
     withLossyCoil();
     render(<TopBar dirty={false} />);
-    choose('export', 'javatc');
-    await screen.findByTestId('javatc-export-dialog');
-    fireEvent.click(screen.getByTestId('javatc-export-cancel'));
-    expect(screen.queryByTestId('javatc-export-dialog')).toBeNull();
+    choose('save', 'javatc');
+    await screen.findByTestId('save-loss-dialog');
+    fireEvent.click(screen.getByTestId('save-loss-cancel'));
+    expect(screen.queryByTestId('save-loss-dialog')).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(downloads).toHaveLength(0);
+    expect(saved).toHaveLength(0);
     expect(screen.queryByTestId('topbar-notice')).toBeNull();
   });
 });

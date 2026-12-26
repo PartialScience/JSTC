@@ -27,10 +27,38 @@ API. Built with Vite + React + TypeScript, Konva (canvas editor), Zustand
   refetches `/simulation/matrices`. Cheap edits (materials, tank cap,
   unit scale) reuse the bundle in milliseconds.
 
+## Opening and saving coils
+
+The top bar's Open and Save menus list every coil file format. The bar knows
+the open and save flows, not the formats:
+
+- **`src/files/coilFormat.ts`** is the contract a format implements: how to
+  read a file's text into a session, how to write a session as text, and how
+  it labels itself. Reading may return a review to show first (JavaTC asks for
+  disc thicknesses); writing returns what it had to leave out, which the bar
+  confirms with the user before saving.
+- **`src/files/registry.ts`** lists the formats. Adding one means
+  implementing `CoilFormat` and adding it here; `coilFormat.test.ts` then
+  checks it against the contract automatically.
+- **`src/files/fileAccess.ts`** talks to the browser through
+  [`browser-fs-access`](https://github.com/GoogleChromeLabs/browser-fs-access).
+  Chrome and Edge get a real save dialog, pre-filled with the name of the file
+  last opened or saved and opened on its folder, so saving over a file while
+  editing is one confirm. Firefox and Safari give web pages no save dialog, so
+  there a save is a download under that same name.
+
+### Surviving a refresh
+
+`src/state/autosave.ts` saves the session (coil, results, display units) in
+the same envelope as a `.jstc` file. Each tab keeps its own copy in
+`sessionStorage`, so a refresh restores it and two tabs never overwrite each
+other; the most recently edited session is also kept in `localStorage`, which
+is what a new tab or a later visit starts from. Tabs do not sync live, and
+undo history is not kept.
+
 ## JavaTC import and export
 
-The top bar's Import and Export menus each offer JSTC's own session file and
-a JavaTC load file. The JavaTC side lives in `src/javatc/`:
+The JavaTC format (`src/javatc/format.tsx`) is built from these pieces:
 
 | File | Role |
 | --- | --- |
@@ -39,6 +67,7 @@ a JavaTC load file. The JavaTC side lives in `src/javatc/`:
 | `rules.ts` | JavaTC's own constants and acceptance tests (AWG sizes, object limits, what it refuses to run). |
 | `import.ts` | Document to JSTC coil. |
 | `export.ts` | JSTC coil to document. |
+| `format.tsx` | The `CoilFormat` that plugs the above into the top bar. |
 
 Two rules govern the translation:
 
