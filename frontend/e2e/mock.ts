@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import { DISCLAIMER_STORAGE_KEY, DISCLAIMER_VERSION } from '../src/state/aiDisclaimer';
+
 /**
  * Install a mocked backend via route interception. Returns canned, stable
  * responses for the simulation endpoints so e2e tests exercise the full UI
@@ -123,8 +125,21 @@ function mockFingerprint(coil: unknown): string {
   return JSON.stringify(strip(coil));
 }
 
-export async function installMockApi(page: Page): Promise<MockStats> {
+/** Mark the AI-use disclaimer as already read, so it does not cover the app
+ *  on load. installMockApi does this unless asked for a `firstVisit`. */
+async function acknowledgeDisclaimer(page: Page): Promise<void> {
+  await page.addInitScript(
+    ([key, version]) => window.localStorage.setItem(key!, version!),
+    [DISCLAIMER_STORAGE_KEY, String(DISCLAIMER_VERSION)],
+  );
+}
+
+export async function installMockApi(
+  page: Page,
+  { firstVisit = false }: { firstVisit?: boolean } = {},
+): Promise<MockStats> {
   const stats: MockStats = { matrices: 0, analyze: 0, impedance: 0, spice: 0, field: 0 };
+  if (!firstVisit) await acknowledgeDisclaimer(page);
 
   await page.route('**/simulation/matrices', async (route) => {
     stats.matrices += 1;
