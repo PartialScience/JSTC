@@ -307,11 +307,7 @@
             "$ref": "#/components/schemas/SecondaryOutputs"
           },
           "modes": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/EigenModesOutputs"
-              }
-            ],
+            "$ref": "#/components/schemas/EigenModesOutputs",
             "description": "Voltage and current eigenmode shapes of the secondary"
           },
           "primary": {
@@ -345,11 +341,7 @@
             ]
           },
           "bundle": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MatrixBundleSchema"
-              }
-            ],
+            "$ref": "#/components/schemas/MatrixBundleSchema",
             "description": "The matrix bundle used (echo it back to reuse)"
           }
         },
@@ -388,6 +380,7 @@
       "ArcFromSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "arc-from",
             "title": "Kind",
             "default": "arc-from"
@@ -418,6 +411,7 @@
       "ArcPathSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "arc",
             "title": "Kind",
             "default": "arc"
@@ -480,11 +474,7 @@
       "BoundaryConditionSchema": {
         "properties": {
           "bc_type": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BoundaryConditionTypeSchema"
-              }
-            ],
+            "$ref": "#/components/schemas/BoundaryConditionTypeSchema",
             "description": "Dirichlet (fixed potential) or Neumann (zero normal field)",
             "default": "dirichlet"
           },
@@ -510,6 +500,7 @@
       "CircleSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "circle",
             "title": "Kind",
             "default": "circle"
@@ -547,6 +538,7 @@
       "CircularCrossSectionSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "circular",
             "title": "Kind",
             "default": "circular"
@@ -847,6 +839,7 @@
       "EllipseSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "ellipse",
             "title": "Kind",
             "default": "ellipse"
@@ -1064,6 +1057,7 @@
       "GradedTurnProfileSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "graded",
             "title": "Kind",
             "default": "graded"
@@ -1098,11 +1092,7 @@
       "GroundedConductorSchema": {
         "properties": {
           "material": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MaterialSchema"
-              }
-            ],
+            "$ref": "#/components/schemas/MaterialSchema",
             "default": "copper"
           },
           "shape": {
@@ -1251,6 +1241,7 @@
       "LineFromSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "line-from",
             "title": "Kind",
             "default": "line-from"
@@ -1272,6 +1263,7 @@
       "LinePathSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "line",
             "title": "Kind",
             "default": "line"
@@ -1403,6 +1395,7 @@
       "PiecewisePathSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "piecewise",
             "title": "Kind",
             "default": "piecewise"
@@ -1470,6 +1463,7 @@
       "PolygonSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "polygon",
             "title": "Kind",
             "default": "polygon"
@@ -1555,11 +1549,7 @@
       "PrimarySchema": {
         "properties": {
           "material": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MaterialSchema"
-              }
-            ],
+            "$ref": "#/components/schemas/MaterialSchema",
             "default": "copper"
           },
           "turn_fxn": {
@@ -1661,6 +1651,7 @@
       "RectangleSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "rectangle",
             "title": "Kind",
             "default": "rectangle"
@@ -1696,6 +1687,7 @@
       "RectangularCrossSectionSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "rectangular",
             "title": "Kind",
             "default": "rectangular"
@@ -1724,11 +1716,7 @@
       "SecondaryConductorSchema": {
         "properties": {
           "material": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MaterialSchema"
-              }
-            ],
+            "$ref": "#/components/schemas/MaterialSchema",
             "default": "copper"
           },
           "turn_fxn": {
@@ -2062,6 +2050,7 @@
       "SplineFromSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "spline-from",
             "title": "Kind",
             "default": "spline-from"
@@ -2096,6 +2085,7 @@
       "SplinePathSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "spline",
             "title": "Kind",
             "default": "spline"
@@ -2130,11 +2120,7 @@
       "ToploadSchema": {
         "properties": {
           "material": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MaterialSchema"
-              }
-            ],
+            "$ref": "#/components/schemas/MaterialSchema",
             "default": "aluminum"
           },
           "shape": {
@@ -2174,6 +2160,7 @@
       "UniformTurnProfileSchema": {
         "properties": {
           "kind": {
+            "type": "string",
             "const": "uniform",
             "title": "Kind",
             "default": "uniform"
@@ -2215,6 +2202,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",

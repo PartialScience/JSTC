@@ -69,6 +69,11 @@ builds PyMFEM from source and installs gmsh, Node, and the Python dependencies.
    Container**. The first build is slow (PyMFEM compiles); later launches are
    fast.
 
+The container installs `api/requirements-dev.txt` (the runtime set in
+`api/requirements.txt` plus the test tooling). Every dependency, the base
+image and the PyMFEM commit are pinned; `AGENTS.md` describes the pins and
+the security checks to run when changing them.
+
 ### Install the frontend dependencies (first time only)
 
 ```bash

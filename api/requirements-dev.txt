@@ -1,0 +1,10 @@
+# Development and test dependencies: the runtime set plus the test tooling.
+# The dev container installs this file; the production image installs only
+# requirements.txt.
+-r requirements.txt
+
+pytest==9.2.0
+pytest-xdist==3.8.0
+pytest-testmon==2.3.0
+# Required by fastapi.testclient.
+httpx==0.29.0

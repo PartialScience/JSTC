@@ -1,0 +1,20 @@
+# Exact versions of the tools that build the PyMFEM wheel.
+#
+# Both Dockerfiles export this file as PIP_CONSTRAINT and PIP_BUILD_CONSTRAINT
+# in their mfem-builder stage. The first governs the explicit `pip install`
+# there; the second governs the isolated build environment pip creates for
+# `pip wheel` (PyMFEM's pyproject.toml asks for setuptools, pip, numpy, cmake
+# and swig by lower bound only).
+#
+# swig generates the Python wrappers, and the pinned PyMFEM commit relies on
+# compatibility macros that SWIG 4.5 removed: keep swig on 4.4.x until the
+# PyMFEM commit moves to one that requires a newer SWIG.
+#
+# numpy and mpi4py match api/requirements.txt: the wheel is compiled against
+# them and runs against the same versions.
+pip==26.3.1
+setuptools==84.0.0
+numpy==2.4.6
+mpi4py==4.1.1
+swig==4.4.1
+cmake==4.4.5

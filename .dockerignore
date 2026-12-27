@@ -31,3 +31,8 @@ api/.pytest_cache
 
 # Personal working files
 local
+
+# Tests and examples are not part of the served application
+api/tests
+api/examples
+api/.testmondata
