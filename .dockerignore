@@ -28,3 +28,11 @@ api/.pytest_cache
 # Dev container
 .devcontainer
 .vscode
+
+# Personal working files
+local
+
+# Tests and examples are not part of the served application
+api/tests
+api/examples
+api/.testmondata

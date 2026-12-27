@@ -10,6 +10,7 @@ for defining and working with spatial domains in 2D space.
 from .regions import (
     GeometricRegion,
     Circle,
+    Ellipse,
     Polygon,
     Rectangle,
     OffsetRegion
@@ -23,6 +24,7 @@ from .curves import (
     LineSegment,
     SubCurve,
     CircularArc,
+    EllipticalArc,
     OffsetCurve,
     CatmullRomSpline,
     CurveContinuation,
@@ -44,6 +46,7 @@ __all__ = [
     # Region classes
     'GeometricRegion',
     'Circle',
+    'Ellipse',
     'Polygon',
     'Rectangle',
     # Visualization
@@ -55,6 +58,7 @@ __all__ = [
     'LineSegment',
     'SubCurve',
     'CircularArc',
+    'EllipticalArc',
     'OffsetCurve',
     'CatmullRomSpline',
     'CurveContinuation',

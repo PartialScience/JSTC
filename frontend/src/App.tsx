@@ -11,6 +11,7 @@ const Coil3DView = lazy(() => import('./three/Coil3DView'));
 import { useEditorKeyboard } from './state/useEditorKeyboard';
 import { useUndoRedo } from './state/useUndoRedo';
 import { ThemeProvider } from './theme';
+import { AiDisclaimer } from './ui/AiDisclaimer';
 import { ContextMenu } from './ui/ContextMenu';
 import { Results } from './ui/Results';
 import { Sidebar } from './ui/Sidebar';
@@ -76,6 +77,7 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <Workspace />
       </QueryClientProvider>
+      <AiDisclaimer />
     </ThemeProvider>
   );
 }

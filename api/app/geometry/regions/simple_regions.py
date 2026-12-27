@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from .base_geometric_region import GeometricRegion
 from app.geometry.boundary import BoundaryLoop, BoundaryPiece
 from app.geometry.curves.circular_arc import CircularArc
+from app.geometry.curves.elliptical_arc import EllipticalArc
 from app.geometry.curves.line_segment import LineSegment
 
 
@@ -41,6 +42,37 @@ class Circle(GeometricRegion):
         """The circle's boundary: a single full CCW arc."""
         arc = CircularArc(self.center, self.radius, 0.0, 2 * math.pi)
         return (BoundaryLoop(pieces=(BoundaryPiece(curve=arc),)),)
+
+@dataclass(frozen=True)
+class Ellipse(GeometricRegion):
+    """An axis-aligned elliptical 2D region.
+
+    In the (r, z) half-plane, centered on the axis, it revolves into a
+    spheroid; off the axis, into a toroid of elliptical cross-section.
+    """
+    center: Tuple[float, float]
+    semi_axis_x: float
+    semi_axis_y: float
+
+    def __post_init__(self):
+        if len(self.center) != 2:
+            raise ValueError(f"Center must be 2D, got {len(self.center)}D")
+        if self.semi_axis_x <= 0 or self.semi_axis_y <= 0:
+            raise ValueError("Semi-axes must be positive")
+
+    def contains(self, point: List[float]) -> bool:
+        """Check if point is inside the ellipse (boundary included)."""
+        u = (point[0] - self.center[0]) / self.semi_axis_x
+        v = (point[1] - self.center[1]) / self.semi_axis_y
+        return u * u + v * v <= 1.0
+
+    def boundary_loops(self) -> Tuple[BoundaryLoop, ...]:
+        """The ellipse's boundary: a single full CCW elliptical arc."""
+        arc = EllipticalArc(
+            self.center, self.semi_axis_x, self.semi_axis_y, 0.0, 2 * math.pi
+        )
+        return (BoundaryLoop(pieces=(BoundaryPiece(curve=arc),)),)
+
 
 @dataclass(frozen=True)
 class Polygon(GeometricRegion):

@@ -11,7 +11,7 @@ import threading
 
 import pytest
 
-from app.geometry import Circle, LineSegment, OffsetRegion
+from app.geometry import Circle, Ellipse, LineSegment, OffsetRegion
 from app.simulation.meshing import ConductorHole, GmshMesher, MeshSpec, MeshedGeometry
 
 
@@ -181,6 +181,26 @@ class TestEdgeTouchingConductor:
         for x, y in verts:
             assert 47.99 < y < 48.11 and x <= 8.26
 
+
+    def test_spheroid_centered_on_axis(self):
+        """An ellipse centered on the axis (a spheroid topload) keeps only
+        its r >= 0 half, bounded by the conductor attribute."""
+        spheroid = Ellipse(center=(0.0, 30.0), semi_axis_x=4.0, semi_axis_y=2.5)
+        spec = MeshSpec(
+            r_max=20.0,
+            z_max=60.0,
+            conductors=(_hole_from_region(spheroid, mesh_size=0.3),),
+            wall_mesh_size=5.0,
+        )
+        geo = GmshMesher().mesh(spec)
+        expected = 20.0 * 60.0 - math.pi * 4.0 * 2.5 / 2
+        assert _total_mesh_area(geo.mesh) == pytest.approx(expected, rel=1e-4)
+        (conductor_attr,) = geo.conductor_attrs
+        verts = _bdr_vertices_by_attr(geo.mesh, conductor_attr)
+        assert len(verts) > 0
+        for x, y in verts:
+            assert x >= -1e-9
+            assert (x / 4.0) ** 2 + ((y - 30.0) / 2.5) ** 2 == pytest.approx(1.0, abs=2e-3)
 
 class TestOffMainThread:
     """Regression: under a server (FastAPI) sync endpoints run in a worker

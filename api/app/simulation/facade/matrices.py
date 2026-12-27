@@ -69,6 +69,9 @@ def _canonical_region(region) -> object:
     # Circle-like
     if hasattr(region, "center") and hasattr(region, "radius"):
         return ["circle", list(region.center), region.radius]
+    # Ellipse-like
+    if hasattr(region, "semi_axis_x") and hasattr(region, "semi_axis_y"):
+        return ["ellipse", list(region.center), region.semi_axis_x, region.semi_axis_y]
     # Polygon/Rectangle-like
     if hasattr(region, "vertices"):
         return ["polygon", [list(v) for v in region.vertices]]

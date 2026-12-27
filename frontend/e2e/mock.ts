@@ -1,4 +1,6 @@
-import type { Page } from '@playwright/test';
+import type { Download, Page } from '@playwright/test';
+
+import { DISCLAIMER_STORAGE_KEY, DISCLAIMER_VERSION } from '../src/state/aiDisclaimer';
 
 /**
  * Install a mocked backend via route interception. Returns canned, stable
@@ -123,8 +125,42 @@ function mockFingerprint(coil: unknown): string {
   return JSON.stringify(strip(coil));
 }
 
-export async function installMockApi(page: Page): Promise<MockStats> {
+/** Mark the AI-use disclaimer as already read, so it does not cover the app
+ *  on load. installMockApi does this unless asked for a `firstVisit`. */
+async function acknowledgeDisclaimer(page: Page): Promise<void> {
+  await page.addInitScript(
+    ([key, version]) => window.localStorage.setItem(key!, version!),
+    [DISCLAIMER_STORAGE_KEY, String(DISCLAIMER_VERSION)],
+  );
+}
+
+/** Take away the browser's native save dialog, which a test cannot drive.
+ *  The app then saves as a download, which Playwright can observe. */
+async function forceDownloadSaves(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    // The file library takes the presence of the open picker as its sign
+    // that native dialogs exist, so both have to go.
+    for (const name of ['showOpenFilePicker', 'showSaveFilePicker']) {
+      delete (window as unknown as Record<string, unknown>)[name];
+      delete (Window.prototype as unknown as Record<string, unknown>)[name];
+    }
+  });
+}
+
+interface MockOptions {
+  /** Load as a first-time visitor, with the AI-use disclaimer showing. */
+  firstVisit?: boolean;
+  /** Leave the native save dialog in place (for a test that stubs it). */
+  nativeSaveDialog?: boolean;
+}
+
+export async function installMockApi(
+  page: Page,
+  { firstVisit = false, nativeSaveDialog = false }: MockOptions = {},
+): Promise<MockStats> {
   const stats: MockStats = { matrices: 0, analyze: 0, impedance: 0, spice: 0, field: 0 };
+  if (!firstVisit) await acknowledgeDisclaimer(page);
+  if (!nativeSaveDialog) await forceDownloadSaves(page);
 
   await page.route('**/simulation/matrices', async (route) => {
     stats.matrices += 1;
@@ -220,4 +256,32 @@ export async function installMockApi(page: Page): Promise<MockStats> {
   });
 
   return stats;
+}
+
+type FormatId = 'jstc' | 'javatc';
+type PickedFile = string | { name: string; mimeType: string; buffer: Buffer };
+
+/** Open a file through the top bar's Open menu. */
+export async function openCoilFile(page: Page, format: FormatId, file: PickedFile): Promise<void> {
+  await page.getByTestId('topbar-open').click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId(`topbar-open-${format}`).click(),
+  ]);
+  await chooser.setFiles(file);
+}
+
+/** Choose a format in the top bar's Save menu. Resolves to the download when
+ *  the save goes straight through; pass `confirm` for a save that first asks
+ *  the user to accept what it leaves out. */
+export async function saveCoilFile(
+  page: Page,
+  format: FormatId,
+  { confirm = false }: { confirm?: boolean } = {},
+): Promise<Download> {
+  await page.getByTestId('topbar-save').click();
+  const download = page.waitForEvent('download');
+  await page.getByTestId(`topbar-save-${format}`).click();
+  if (confirm) await page.getByTestId('save-loss-confirm').click();
+  return download;
 }

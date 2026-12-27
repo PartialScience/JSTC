@@ -1,23 +1,30 @@
-fastapi==0.104.1
-uvicorn[standard]==0.24.0
-gunicorn==23.0.0
-pydantic==2.5.0
-python-multipart==0.0.6
-sqlalchemy==2.0.23
-matplotlib==3.10.8
-mpi4py==4.1.1
-swig==4.4.0
-pytest==7.4.3
-httpx==0.27.2
-methodtools>=0.4.7
+# Runtime dependencies of the API - everything the production image installs.
+# Test and development tooling lives in requirements-dev.txt.
+#
+# Every line is an exact pin. See AGENTS.md ("Dependencies and security") for
+# how to move a pin.
+
+# Web stack
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+gunicorn==27.0.1
+pydantic==2.14.4
+
+# Numerics and FEM. These versions are the ones the solver results are
+# validated against; move them only for a security fix or a deliberate,
+# re-validated upgrade.
 numpy==2.4.6
 scipy==1.18.0
 numba==0.66.0
 gmsh==4.15.1
+mpi4py==4.1.1
+matplotlib==3.10.8
 # PARDISO (Intel MKL) sparse direct solver for the FEM capacitance solves -
 # multithreaded and exploits symmetry, several times faster than SciPy's
 # SuperLU. Optional: the solver falls back to SuperLU if it is not installed.
 pypardiso==0.4.7
-# PyMFEM (mfem) is built from source in the dev container (see
-# .devcontainer/Dockerfile) - it is not installable from PyPI with the
-# parallel/GSLIB options this project uses.
+
+# PyMFEM (mfem) is not listed here: it is built from source at a pinned commit
+# by the mfem-builder stage of api/Dockerfile and .devcontainer/Dockerfile,
+# because PyPI does not carry a build with the parallel/GSLIB options this
+# project uses. Its build tools are pinned in pymfem-build-constraints.txt.

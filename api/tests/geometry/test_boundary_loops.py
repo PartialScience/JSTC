@@ -12,7 +12,15 @@ import math
 
 import pytest
 
-from app.geometry import BoundaryLoop, Circle, LineSegment, OffsetRegion, Polygon, Rectangle
+from app.geometry import (
+    BoundaryLoop,
+    Circle,
+    Ellipse,
+    LineSegment,
+    OffsetRegion,
+    Polygon,
+    Rectangle,
+)
 
 
 CHORD_TOL = 1e-4
@@ -69,6 +77,21 @@ class TestCircleBoundary:
         (loop,) = c.boundary_loops()
         assert loop.signed_area(CHORD_TOL) > 0
         assert loop.signed_area(CHORD_TOL) == pytest.approx(math.pi, rel=1e-3)
+
+
+class TestEllipseBoundary:
+    def test_single_loop_on_ellipse_edge(self):
+        e = Ellipse(center=(3.0, 4.0), semi_axis_x=2.0, semi_axis_y=0.5)
+        (loop,) = e.boundary_loops()
+        poly = loop.sample_polygon(CHORD_TOL)
+        for x, y in poly:
+            assert ((x - 3.0) / 2.0) ** 2 + ((y - 4.0) / 0.5) ** 2 == pytest.approx(1.0)
+        _assert_vertices_on_region_edge(e, poly, scale=0.5)
+
+    def test_ccw_orientation_and_area(self):
+        e = Ellipse(center=(0.0, 0.0), semi_axis_x=2.0, semi_axis_y=0.5)
+        (loop,) = e.boundary_loops()
+        assert loop.signed_area(CHORD_TOL) == pytest.approx(math.pi * 2.0 * 0.5, rel=1e-3)
 
 
 class TestPolygonBoundary:

@@ -1,0 +1,68 @@
+# Exact version of every Python package the API installs, direct and
+# indirect, for both requirements.txt and requirements-dev.txt. Both
+# Dockerfiles pass this file to pip with -c, so an image build installs
+# exactly this set and nothing newer.
+#
+# A constraint only applies to a package that something requires, so one file
+# serves the runtime and the dev install. mfem is absent: it comes from the
+# wheel built in the Dockerfiles.
+#
+# To change it: edit the pin in requirements*.txt, install into a clean
+# virtualenv, run the API tests, then replace the affected lines here with
+# what `pip freeze` reports. See AGENTS.md ("Dependencies and security").
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+click==8.5.1
+contourpy==1.3.3
+coverage==7.17.3
+cycler==0.12.1
+execnet==2.1.2
+fastapi==0.168.3
+fonttools==4.63.0
+gmsh==4.15.1
+gunicorn==27.0.1
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.8.0
+httpx==0.29.0
+idna==3.22
+iniconfig==2.3.1
+intel-cmplr-lib-ur==2026.1.1
+intel-openmp==2026.1.1
+kiwisolver==1.5.0
+llvmlite==0.48.0
+matplotlib==3.10.8
+mkl==2026.1.0
+mpi4py==4.1.1
+numba==0.66.0
+numpy==2.4.6
+onemkl-license==2026.1.0
+opentelemetry-api==1.46.2
+packaging==26.4
+pillow==13.0.0
+pluggy==1.7.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.20.0
+pypardiso==0.4.7
+pyparsing==3.3.2
+pytest-testmon==2.3.0
+pytest-xdist==3.8.0
+pytest==9.2.0
+python-dateutil==2.9.0.post0
+python-dotenv==1.2.2
+PyYAML==6.0.3
+scipy==1.18.0
+six==1.17.0
+starlette==1.11.2
+tbb==2023.1.0
+tcmlib==1.5.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+umf==1.1.0
+uvicorn==0.58.0
+uvloop==0.22.1
+watchfiles==1.2.0
+websockets==17.0.1

@@ -12,7 +12,13 @@ import type {
 } from '../api/client';
 import type { ComponentRef, Point } from '../domain/coil';
 import { isSelected, refKey } from '../domain/coil';
-import { convertShape, insertVertex, deleteVertex, type ShapeKind } from '../editor/shapeOps';
+import {
+  SHAPE_KINDS,
+  convertShape,
+  deleteVertex,
+  insertVertex,
+  isCenteredShape,
+} from '../editor/shapeOps';
 import { evaluatePath } from '../domain/paths';
 import { DensityEditor } from './DensityEditor';
 import { FieldDrivePanel } from './FieldDrivePanel';
@@ -30,7 +36,6 @@ function safePathLength(path: Parameters<typeof evaluatePath>[0]): number {
     return 0;
   }
 }
-const SHAPE_KINDS: readonly ShapeKind[] = ['circle', 'rectangle', 'polygon'];
 
 function Section({
   title,
@@ -100,7 +105,7 @@ function ConductorEditor({
         onChange={(kind) => onPatch({ shape: convertShape(shape, kind) })}
         testId={`${testPrefix}-kind`}
       />
-      {shape.kind === 'circle' ? (
+      {isCenteredShape(shape) ? (
         <>
           <div className="field-row">
             <QuantityField
@@ -121,15 +126,38 @@ function ConductorEditor({
               testId={`${testPrefix}-cz`}
             />
           </div>
-          <QuantityField
-            label="radius"
-            kind="length"
-            fieldId={`${testPrefix}-radius`}
-            value={shape.radius}
-            min={0}
-            onCommit={(radius) => onPatch({ shape: { ...shape, radius } })}
-            testId={`${testPrefix}-radius`}
-          />
+          {shape.kind === 'circle' ? (
+            <QuantityField
+              label="radius"
+              kind="length"
+              fieldId={`${testPrefix}-radius`}
+              value={shape.radius}
+              min={0}
+              onCommit={(radius) => onPatch({ shape: { ...shape, radius } })}
+              testId={`${testPrefix}-radius`}
+            />
+          ) : (
+            <div className="field-row">
+              <QuantityField
+                label="radius r"
+                kind="length"
+                fieldId={`${testPrefix}-radius-r`}
+                value={shape.radius_r}
+                min={0}
+                onCommit={(radius_r) => onPatch({ shape: { ...shape, radius_r } })}
+                testId={`${testPrefix}-radius-r`}
+              />
+              <QuantityField
+                label="radius z"
+                kind="length"
+                fieldId={`${testPrefix}-radius-z`}
+                value={shape.radius_z}
+                min={0}
+                onCommit={(radius_z) => onPatch({ shape: { ...shape, radius_z } })}
+                testId={`${testPrefix}-radius-z`}
+              />
+            </div>
+          )}
         </>
       ) : (
         <div className="vertex-editor" data-testid={`${testPrefix}-vertices`}>

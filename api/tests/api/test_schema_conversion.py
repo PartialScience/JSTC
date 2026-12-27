@@ -7,7 +7,7 @@ domain coil the solvers expect, and that the matrix bundle round-trips.
 import pytest
 
 from app.converters import bundle_from_schema, bundle_to_schema, coil_from_schema
-from app.geometry import LineSegment
+from app.geometry import Ellipse, LineSegment
 from app.models.coil_models import CurvePrimarySpec, CurveSecondaryConductorSpec
 from app.models.materials import Material
 from app.models.turn_profiles import UniformTurns
@@ -60,6 +60,27 @@ class TestCoilConversion:
         assert coil.unit_scale == 1.0
         assert coil.discretization_order == 30
         assert coil.secondary.material is Material.COPPER
+
+
+class TestEllipseShape:
+    def _payload(self, shape):
+        return {
+            **JAVATC_COIL_PAYLOAD,
+            "toploads": [{"material": "aluminum", "shape": shape}],
+        }
+
+    def test_ellipse_converts_to_domain(self):
+        shape = {"kind": "ellipse", "center": [0.0, 50.0], "radius_r": 4.0, "radius_z": 2.5}
+        schema = SimulatableTeslaCoilSchema.model_validate(self._payload(shape))
+        assert schema.toploads[0].shape.kind == "ellipse"
+        (topload,) = coil_from_schema(schema).toploads
+        assert topload.shape == Ellipse(center=(0.0, 50.0), semi_axis_x=4.0, semi_axis_y=2.5)
+
+    @pytest.mark.parametrize("field", ["radius_r", "radius_z"])
+    def test_rejects_non_positive_semi_axes(self, field):
+        shape = {"kind": "ellipse", "center": [0.0, 50.0], "radius_r": 4.0, "radius_z": 2.5}
+        with pytest.raises(ValueError):
+            SimulatableTeslaCoilSchema.model_validate(self._payload({**shape, field: 0.0}))
 
 
 class TestBundleRoundTrip:

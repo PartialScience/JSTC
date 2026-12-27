@@ -5,6 +5,7 @@ import math
 from dataclasses import dataclass
 
 from app.geometry.curves.base import UnitSpeedCurve
+from app.geometry.curves.sampling import uniform_params_with_includes
 
 
 @dataclass(frozen=True)
@@ -185,30 +186,6 @@ class CircularArc(UnitSpeedCurve):
             return math.pi / 2
         return min(2.0 * math.acos(1.0 - max_chord_error / radius), math.pi / 2)
 
-    @staticmethod
-    def _uniform_params_with_includes(
-        t_min: float, t_max: float, max_step: float, include: tuple[float, ...]
-    ) -> tuple[float, ...]:
-        """Uniform subdivision at or below max_step, with include values
-        inserted exactly (nearby grid points yield to the include value so
-        no sliver segments appear)."""
-        span = t_max - t_min
-        n = max(1, math.ceil(span / max_step))
-        grid = [t_min + span * i / n for i in range(n + 1)]
-        # (span * i) / n can drift a ulp off span at i == n; the contract
-        # requires samples to span the domain EXACTLY.
-        grid[0] = t_min
-        grid[-1] = t_max
-        interior = sorted(t for t in set(include) if t_min < t < t_max)
-        if interior:
-            step = span / n
-            kept = [
-                g for g in grid[1:-1]
-                if all(abs(g - t) > 0.25 * step for t in interior)
-            ]
-            grid = sorted([t_min, *kept, *interior, t_max])
-        return tuple(grid)
-
     def sample_params(
         self,
         max_chord_error: float,
@@ -216,7 +193,7 @@ class CircularArc(UnitSpeedCurve):
     ) -> tuple[float, ...]:
         """Exact sagitta-based uniform sampling (plus forced includes)."""
         step = self._max_step_angle(self.radius, max_chord_error) * self.radius
-        return self._uniform_params_with_includes(self.t_min, self.t_max, step, include)
+        return uniform_params_with_includes(self.t_min, self.t_max, step, include)
 
     def sample_params_for_offset(
         self,
@@ -235,7 +212,7 @@ class CircularArc(UnitSpeedCurve):
             raise ValueError("Offset equals the arc radius; the offset curve degenerates to a point")
         phi = self._max_step_angle(r_off, max_chord_error)
         # One angular step phi corresponds to a centerline parameter step R*phi
-        return self._uniform_params_with_includes(
+        return uniform_params_with_includes(
             self.t_min, self.t_max, phi * self.radius, include
         )
 

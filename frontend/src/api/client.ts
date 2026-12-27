@@ -32,6 +32,7 @@ export type ToploadSchema = components['schemas']['ToploadSchema'];
 export type GroundSchema = components['schemas']['GroundedConductorSchema'];
 export type GeometrySchema =
   | components['schemas']['CircleSchema']
+  | components['schemas']['EllipseSchema']
   | components['schemas']['RectangleSchema']
   | components['schemas']['PolygonSchema'];
 export type CrossSectionSchema =

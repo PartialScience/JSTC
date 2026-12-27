@@ -29,6 +29,12 @@ def _get_region_bounds(region: GeometricRegion) -> Tuple[float, float, float, fl
         x_max = region.center[0] + region.radius
         y_min = region.center[1] - region.radius
         y_max = region.center[1] + region.radius
+    elif hasattr(region, 'semi_axis_x') and hasattr(region, 'semi_axis_y'):
+        # Ellipse-like
+        x_min = region.center[0] - region.semi_axis_x
+        x_max = region.center[0] + region.semi_axis_x
+        y_min = region.center[1] - region.semi_axis_y
+        y_max = region.center[1] + region.semi_axis_y
     elif hasattr(region, 'vertices'):
         # Polygon-like
         vertices = np.array(region.vertices)

@@ -7,6 +7,7 @@ import type { GeometrySchema, PathSchema, PrimarySchema, SecondarySchema } from 
 import type { Point } from '../domain/coil';
 import { evaluatePath } from '../domain/paths';
 import { primaryCrossSectionHalfExtent, primaryRings } from './primaryRings';
+import { isCenteredShape, semiAxes } from './shapeOps';
 
 /** The winding envelope as a closed outline in world (r, z), one side of
  *  the axis: the path offset by half the conductor width on both sides,
@@ -130,12 +131,13 @@ export function primaryRingOutlines(prim: PrimarySchema, circleSegments = 32): R
 
 /** Sample a shape's boundary into a world-space polygon (one side). */
 export function shapeOutline(shape: GeometrySchema, circleSegments = 48): Point[] {
-  if (shape.kind === 'circle') {
+  if (isCenteredShape(shape)) {
     const [cx, cz] = shape.center;
+    const [rr, rz] = semiAxes(shape);
     const pts: Point[] = [];
     for (let i = 0; i < circleSegments; i++) {
       const a = (2 * Math.PI * i) / circleSegments;
-      pts.push([cx + shape.radius * Math.cos(a), cz + shape.radius * Math.sin(a)]);
+      pts.push([cx + rr * Math.cos(a), cz + rz * Math.sin(a)]);
     }
     return pts;
   }
@@ -165,7 +167,7 @@ export function mirrorX(pts: Point[]): Point[] {
 /** Axis-aligned bounding box of a shape's center handles for hit-testing /
  *  right-click menu placement (world coords). */
 export function shapeCentroid(shape: GeometrySchema): Point {
-  if (shape.kind === 'circle') return [shape.center[0], shape.center[1]];
+  if (isCenteredShape(shape)) return [shape.center[0], shape.center[1]];
   const n = shape.vertices.length || 1;
   let sx = 0;
   let sz = 0;
