@@ -45,7 +45,7 @@ export function AiDisclaimer() {
             data-autofocus
             onClick={close}
           >
-            I understand
+            Noted!
           </button>
         </>
       }
