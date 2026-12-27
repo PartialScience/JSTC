@@ -1,36 +1,42 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fileOpen, fileSave } from 'browser-fs-access';
+import { fireEvent } from '@testing-library/react';
+import { fileSave } from 'browser-fs-access';
 
 import {
-  forgetFile,
+  forgetFileName,
   openCoilFile,
-  rememberFile,
+  rememberFileName,
   saveCoilFile,
   suggestedFileName,
 } from './fileAccess';
 import { COIL_FORMATS } from './registry';
 
-vi.mock('browser-fs-access', () => ({ fileOpen: vi.fn(), fileSave: vi.fn() }));
+vi.mock('browser-fs-access', () => ({ fileSave: vi.fn() }));
 
 const jstc = COIL_FORMATS.find((f) => f.id === 'jstc')!;
 const javaTc = COIL_FORMATS.find((f) => f.id === 'javatc')!;
 
-type Handle = Parameters<typeof rememberFile>[1];
-const handleNamed = (name: string) => ({ kind: 'file', name }) as unknown as NonNullable<Handle>;
+type Handle = NonNullable<Awaited<ReturnType<typeof fileSave>>>;
+const handleNamed = (name: string) => ({ kind: 'file', name }) as unknown as Handle;
 const cancelled = () => new DOMException('The user aborted a request.', 'AbortError');
 
-/** The single options object the library was last called with. */
-const lastOptions = (fn: typeof fileOpen | typeof fileSave, index: number) => {
-  const calls = vi.mocked(fn).mock.calls as unknown[][];
-  const call = calls[calls.length - 1]!;
-  return call[index] as Record<string, unknown>;
+/** The options the library's save was last called with. */
+const lastSaveOptions = () => {
+  const calls = vi.mocked(fileSave).mock.calls as unknown[][];
+  return calls[calls.length - 1]![1] as Record<string, unknown>;
 };
+
+/** The file chooser the module put up. */
+const chooser = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  forgetFile();
+  forgetFileName();
 });
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+  vi.resetAllMocks();
+  document.querySelectorAll('input[type="file"]').forEach((input) => input.remove());
+});
 
 describe('the suggested file name', () => {
   it('is "coil" until a file has been opened or saved', () => {
@@ -39,26 +45,26 @@ describe('the suggested file name', () => {
   });
 
   it("follows the current file, swapping in the format's extension", () => {
-    rememberFile('Hydron 160mm DRSSTC.jstc', null);
+    rememberFileName('Hydron 160mm DRSSTC.jstc');
     expect(suggestedFileName(jstc)).toBe('Hydron 160mm DRSSTC.jstc');
     expect(suggestedFileName(javaTc)).toBe('Hydron 160mm DRSSTC.txt');
   });
 
   it('keeps a name that has no extension, or dots of its own', () => {
-    rememberFile('SavedCoil', null);
+    rememberFileName('SavedCoil');
     expect(suggestedFileName(jstc)).toBe('SavedCoil.jstc');
-    rememberFile('coil v1.2.jstc', null);
+    rememberFileName('coil v1.2.jstc');
     expect(suggestedFileName(jstc)).toBe('coil v1.2.jstc');
   });
 
   it('returns to "coil" once the file is forgotten', () => {
-    rememberFile('mine.jstc', null);
-    forgetFile();
+    rememberFileName('mine.jstc');
+    forgetFileName();
     expect(suggestedFileName(jstc)).toBe('coil.jstc');
   });
 
   it('survives a refresh, which keeps sessionStorage but not module state', async () => {
-    rememberFile('mine.jstc', handleNamed('mine.jstc'));
+    rememberFileName('mine.jstc');
     vi.resetModules();
     const reloaded = await import('./fileAccess');
     expect(reloaded.suggestedFileName(jstc)).toBe('mine.jstc');
@@ -68,56 +74,52 @@ describe('the suggested file name', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    expect(() => rememberFile('mine.jstc', null)).not.toThrow();
+    expect(() => rememberFileName('mine.jstc')).not.toThrow();
     expect(suggestedFileName(jstc)).toBe('mine.jstc');
     vi.restoreAllMocks();
   });
 });
 
 describe('openCoilFile', () => {
-  it("returns the picked file's name, text and handle", async () => {
-    const handle = handleNamed('a.jstc');
-    const file = Object.assign(new File(['{"x":1}'], 'a.jstc'), { handle });
-    vi.mocked(fileOpen).mockResolvedValue(file);
-    expect(await openCoilFile(jstc)).toEqual({ name: 'a.jstc', text: '{"x":1}', handle });
-    expect(lastOptions(fileOpen, 0)).toMatchObject({
-      description: 'JSTC coil',
-      mimeTypes: ['application/json'],
-      extensions: ['.jstc', '.json'],
-      id: 'jstc-jstc',
-    });
+  it('puts up the ordinary file chooser, filtered to the format', async () => {
+    const opened = openCoilFile(jstc);
+    expect(chooser().accept).toBe('.jstc,.json');
+    fireEvent.change(chooser(), { target: { files: [new File(['{"x":1}'], 'a.jstc')] } });
+    expect(await opened).toEqual({ name: 'a.jstc', text: '{"x":1}' });
+    // The chooser is cleaned up once it has answered.
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 
-  it('reports no handle for a file from an ordinary file chooser', async () => {
-    vi.mocked(fileOpen).mockResolvedValue(new File(['units=0'], 'SavedCoil'));
-    expect(await openCoilFile(javaTc)).toEqual({
-      name: 'SavedCoil',
-      text: 'units=0',
-      handle: null,
-    });
-  });
-
-  it("opens the dialog on the current file's folder", async () => {
-    const handle = handleNamed('a.jstc');
-    rememberFile('a.jstc', handle);
-    vi.mocked(fileOpen).mockResolvedValue(new File([''], 'b.jstc'));
-    await openCoilFile(jstc);
-    expect(lastOptions(fileOpen, 0).startIn).toBe(handle);
+  it('offers every file for a format with no extensions to filter by', () => {
+    void openCoilFile(javaTc);
+    expect(chooser().accept).toBe('');
   });
 
   it('resolves to null when the user cancels', async () => {
-    vi.mocked(fileOpen).mockRejectedValue(cancelled());
-    expect(await openCoilFile(jstc)).toBeNull();
+    const opened = openCoilFile(jstc);
+    fireEvent(chooser(), new Event('cancel'));
+    expect(await opened).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 
-  it('passes any other failure on', async () => {
-    vi.mocked(fileOpen).mockRejectedValue(new Error('Permission denied.'));
-    await expect(openCoilFile(jstc)).rejects.toThrow('Permission denied.');
+  it('does not name the coil or move the save folder by itself', async () => {
+    vi.mocked(fileSave).mockResolvedValue(handleNamed('saved.jstc'));
+    await saveCoilFile(jstc, '{}');
+    const saveFolder = lastSaveOptions().startIn;
+
+    const opened = openCoilFile(jstc);
+    fireEvent.change(chooser(), { target: { files: [new File(['{}'], 'elsewhere.jstc')] } });
+    await opened;
+    expect(suggestedFileName(jstc)).toBe('saved.jstc');
+
+    await saveCoilFile(jstc, '{}');
+    expect(lastSaveOptions().startIn).not.toBe(saveFolder);
+    expect((lastSaveOptions().startIn as Handle).name).toBe('saved.jstc');
   });
 });
 
 describe('saveCoilFile', () => {
-  it('offers the suggested name and makes the chosen file the current one', async () => {
+  it('offers the suggested name and names the coil after the chosen file', async () => {
     const chosen = handleNamed('renamed by user.jstc');
     vi.mocked(fileSave).mockResolvedValue(chosen);
     expect(await saveCoilFile(jstc, '{"a":1}')).toBe('renamed by user.jstc');
@@ -125,7 +127,7 @@ describe('saveCoilFile', () => {
     const [blob] = vi.mocked(fileSave).mock.calls[0]!;
     expect(await (blob as Blob).text()).toBe('{"a":1}');
     expect((blob as Blob).type).toBe('application/json');
-    expect(lastOptions(fileSave, 1)).toMatchObject({
+    expect(lastSaveOptions()).toMatchObject({
       fileName: 'coil.jstc',
       extensions: ['.jstc'],
       description: 'JSTC coil',
@@ -133,28 +135,54 @@ describe('saveCoilFile', () => {
 
     // The next save is offered as that file, in its folder.
     await saveCoilFile(jstc, '{"a":2}');
-    expect(lastOptions(fileSave, 1)).toMatchObject({
+    expect(lastSaveOptions()).toMatchObject({
       fileName: 'renamed by user.jstc',
       startIn: chosen,
     });
   });
 
+  it('leaves the folder to the browser until there has been a save', async () => {
+    // A freshly loaded page: no save has happened yet.
+    vi.resetModules();
+    const fresh = await import('./fileAccess');
+    vi.mocked(fileSave).mockResolvedValue(handleNamed('a.jstc'));
+    await fresh.saveCoilFile(jstc, '{}');
+    expect(lastSaveOptions()).not.toHaveProperty('startIn');
+  });
+
+  it('opens on the last save whatever was opened or started since', async () => {
+    const chosen = handleNamed('first.jstc');
+    vi.mocked(fileSave).mockResolvedValue(chosen);
+    await saveCoilFile(jstc, '{}');
+
+    rememberFileName('opened from somewhere else.jstc');
+    await saveCoilFile(jstc, '{}');
+    expect(lastSaveOptions()).toMatchObject({
+      fileName: 'opened from somewhere else.jstc',
+      startIn: chosen,
+    });
+
+    forgetFileName();
+    await saveCoilFile(javaTc, 'units=0');
+    expect(lastSaveOptions()).toMatchObject({ fileName: 'coil.txt', startIn: chosen });
+  });
+
   it('always asks: it never hands the library a file to overwrite silently', async () => {
-    rememberFile('a.jstc', handleNamed('a.jstc'));
     vi.mocked(fileSave).mockResolvedValue(handleNamed('a.jstc'));
     await saveCoilFile(jstc, '{}');
-    expect(vi.mocked(fileSave).mock.calls[0]![2]).toBeUndefined();
+    await saveCoilFile(jstc, '{}');
+    expect(vi.mocked(fileSave).mock.calls[1]![2]).toBeUndefined();
   });
 
   it('keeps the offered name when the browser can only download', async () => {
-    rememberFile('mine.jstc', null);
+    rememberFileName('mine.jstc');
     vi.mocked(fileSave).mockResolvedValue(null);
     expect(await saveCoilFile(javaTc, 'units=0')).toBe('mine.txt');
     expect(suggestedFileName(jstc)).toBe('mine.jstc');
   });
 
   it('resolves to null, changing nothing, when the user cancels', async () => {
-    rememberFile('mine.jstc', null);
+    rememberFileName('mine.jstc');
     vi.mocked(fileSave).mockRejectedValue(cancelled());
     expect(await saveCoilFile(jstc, '{}')).toBeNull();
     expect(suggestedFileName(jstc)).toBe('mine.jstc');

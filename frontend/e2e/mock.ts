@@ -134,11 +134,12 @@ async function acknowledgeDisclaimer(page: Page): Promise<void> {
   );
 }
 
-/** Take away the browser's native file dialogs, which a test cannot drive.
- *  The app then opens files through an ordinary file chooser and saves them
- *  as downloads - both of which Playwright can observe. */
-async function forceClassicFileDialogs(page: Page): Promise<void> {
+/** Take away the browser's native save dialog, which a test cannot drive.
+ *  The app then saves as a download, which Playwright can observe. */
+async function forceDownloadSaves(page: Page): Promise<void> {
   await page.addInitScript(() => {
+    // The file library takes the presence of the open picker as its sign
+    // that native dialogs exist, so both have to go.
     for (const name of ['showOpenFilePicker', 'showSaveFilePicker']) {
       delete (window as unknown as Record<string, unknown>)[name];
       delete (Window.prototype as unknown as Record<string, unknown>)[name];
@@ -149,17 +150,17 @@ async function forceClassicFileDialogs(page: Page): Promise<void> {
 interface MockOptions {
   /** Load as a first-time visitor, with the AI-use disclaimer showing. */
   firstVisit?: boolean;
-  /** Leave the native file dialogs in place (for a test that stubs them). */
-  nativeFileDialogs?: boolean;
+  /** Leave the native save dialog in place (for a test that stubs it). */
+  nativeSaveDialog?: boolean;
 }
 
 export async function installMockApi(
   page: Page,
-  { firstVisit = false, nativeFileDialogs = false }: MockOptions = {},
+  { firstVisit = false, nativeSaveDialog = false }: MockOptions = {},
 ): Promise<MockStats> {
   const stats: MockStats = { matrices: 0, analyze: 0, impedance: 0, spice: 0, field: 0 };
   if (!firstVisit) await acknowledgeDisclaimer(page);
-  if (!nativeFileDialogs) await forceClassicFileDialogs(page);
+  if (!nativeSaveDialog) await forceDownloadSaves(page);
 
   await page.route('**/simulation/matrices', async (route) => {
     stats.matrices += 1;
@@ -260,7 +261,7 @@ export async function installMockApi(
 type FormatId = 'jstc' | 'javatc';
 type PickedFile = string | { name: string; mimeType: string; buffer: Buffer };
 
-/** Open a file through the top bar's Open menu (classic file chooser). */
+/** Open a file through the top bar's Open menu. */
 export async function openCoilFile(page: Page, format: FormatId, file: PickedFile): Promise<void> {
   await page.getByTestId('topbar-open').click();
   const [chooser] = await Promise.all([

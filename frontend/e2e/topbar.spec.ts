@@ -191,10 +191,10 @@ test('exporting a coil JavaTC cannot fully represent confirms what is lost first
 test('saving goes through the browser save dialog, offered as the opened file', async ({
   browser,
 }) => {
-  // The native dialogs cannot be driven, so stand in for them: record what
-  // the app asks for and what it writes.
+  // The native save dialog cannot be driven, so stand in for it: record
+  // what the app asks for and what it writes.
   const page = await browser.newPage();
-  await installMockApi(page, { nativeFileDialogs: true });
+  await installMockApi(page, { nativeSaveDialog: true });
   await page.addInitScript(() => {
     const log: { suggestedName?: string; written?: string }[] = [];
     Object.assign(window, {

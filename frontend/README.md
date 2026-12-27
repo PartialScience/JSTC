@@ -40,12 +40,13 @@ the open and save flows, not the formats:
 - **`src/files/registry.ts`** lists the formats. Adding one means
   implementing `CoilFormat` and adding it here; `coilFormat.test.ts` then
   checks it against the contract automatically.
-- **`src/files/fileAccess.ts`** talks to the browser through
-  [`browser-fs-access`](https://github.com/GoogleChromeLabs/browser-fs-access).
+- **`src/files/fileAccess.ts`** talks to the browser. Opening is the
+  ordinary file chooser everywhere. Saving goes through
+  [`browser-fs-access`](https://github.com/GoogleChromeLabs/browser-fs-access):
   Chrome and Edge get a real save dialog, pre-filled with the name of the file
-  last opened or saved and opened on its folder, so saving over a file while
-  editing is one confirm. Firefox and Safari give web pages no save dialog, so
-  there a save is a download under that same name.
+  last opened or saved and opened on the folder of the last save, so saving
+  over a file while editing is one confirm. Firefox and Safari give web pages
+  no save dialog, so there a save is a download under that same name.
 
 ### Surviving a refresh
 

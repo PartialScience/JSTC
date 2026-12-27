@@ -1,22 +1,22 @@
 /**
  * Opening and saving coil files through the browser.
  *
- * Where the browser has native file dialogs (the File System Access API:
- * Chrome, Edge), saving asks where to put the file - pre-filled with the
- * name of the file last opened or saved and opened on its folder, so saving
- * over it while editing is one confirm and renaming is done in the same
- * dialog. Other browsers (Firefox, Safari) offer web pages no save dialog at
- * all, so there a save is a download under that same name and an open is the
- * browser's ordinary file chooser. The `browser-fs-access` library picks
- * between the two.
+ * Opening is the browser's ordinary file chooser, in every browser.
  *
- * The "current file" is what the next save is offered as. It belongs to the
- * tab, not to the coil: its name survives a refresh (sessionStorage), while
- * the handle that lets the dialog open on the file's folder does not - a
- * browser will not keep that across a reload without a permission prompt.
+ * Saving asks where to put the file wherever the browser has a native save
+ * dialog (the File System Access API: Chrome, Edge). The dialog is pre-filled
+ * with the name of the file last opened or saved, and opens on the folder of
+ * the last SAVE, so saving over a file while editing is one confirm and
+ * renaming is done in the same dialog. Other browsers (Firefox, Safari) offer
+ * web pages no save dialog at all, so there a save is a download under that
+ * same name. The `browser-fs-access` library picks between the two.
+ *
+ * Both memories belong to the tab, not to the coil. The name survives a
+ * refresh (sessionStorage). The save folder does not: it is known only
+ * through the handle of the saved file, which a browser will not keep across
+ * a reload without a permission prompt.
  */
 import {
-  fileOpen,
   fileSave,
   type FileSystemHandle as PickerStartHandle,
   type FileWithHandle,
@@ -30,13 +30,6 @@ type FileHandle = NonNullable<FileWithHandle['handle']>;
 const DEFAULT_STEM = 'coil';
 
 const STEM_STORAGE_KEY = 'jstc.currentFile.name';
-
-interface CurrentFile {
-  /** The file's name without its extension: a coil opened from one format
-   *  can be saved in another under the same name. */
-  stem: string;
-  handle: FileHandle | null;
-}
 
 function readStoredStem(): string | null {
   try {
@@ -55,96 +48,97 @@ function storeStem(stem: string | null): void {
   }
 }
 
-let current: CurrentFile | null = null;
+/** The current file's name without its extension (a coil opened from one
+ *  format can be saved in another under the same name), or null when the
+ *  coil has no file. `undefined` until first asked for after a (re)load. */
+let currentStem: string | null | undefined;
 
-/** The current file, picking its name back up after a refresh. */
-function currentFile(): CurrentFile | null {
-  if (current === null) {
-    const stem = readStoredStem();
-    if (stem !== null) current = { stem, handle: null };
-  }
-  return current;
-}
+/** The file of the last save: where the next save dialog opens. Opening a
+ *  file, or starting a new coil, does not change it. */
+let lastSaved: FileHandle | null = null;
 
 const stemOf = (fileName: string) => fileName.replace(/\.[^./\\]+$/, '') || DEFAULT_STEM;
 
-/** Make a file the current one, once it has loaded or been saved. */
-export function rememberFile(fileName: string, handle: FileHandle | null): void {
-  current = { stem: stemOf(fileName), handle };
-  storeStem(current.stem);
+/** Name the coil after a file, once that file has loaded or been saved. */
+export function rememberFileName(fileName: string): void {
+  currentStem = stemOf(fileName);
+  storeStem(currentStem);
 }
 
-/** Forget the current file (a new or demo coil has no file). */
-export function forgetFile(): void {
-  current = null;
+/** Forget the file name (a new or demo coil has no file). */
+export function forgetFileName(): void {
+  currentStem = null;
   storeStem(null);
 }
 
 /** The name the next save in `format` is offered as. */
 export function suggestedFileName(format: CoilFormat): string {
-  return `${currentFile()?.stem ?? DEFAULT_STEM}${format.extension}`;
+  if (currentStem === undefined) currentStem = readStoredStem();
+  return `${currentStem ?? DEFAULT_STEM}${format.extension}`;
 }
 
 const isCancel = (err: unknown) => err instanceof DOMException && err.name === 'AbortError';
 
-/** Options shared by the open and save dialogs of a format. */
-function dialogOptions(format: CoilFormat) {
-  const startIn = currentFile()?.handle;
-  return {
-    description: format.description,
-    // Lets the browser remember a folder per format.
-    id: `jstc-${format.id}`,
-    // The library types `startIn` with its own handle interface, which names
-    // permission methods TypeScript's DOM typings do not have yet; at run
-    // time it is the same browser object.
-    ...(startIn ? { startIn: startIn as unknown as PickerStartHandle } : {}),
-  };
-}
-
 export interface OpenedFile {
   name: string;
   text: string;
-  handle: FileHandle | null;
 }
 
-/** Ask the user for a file of `format`. Resolves to null if they cancel. */
-export async function openCoilFile(format: CoilFormat): Promise<OpenedFile | null> {
-  let file: FileWithHandle;
-  try {
-    file = await fileOpen({
-      ...dialogOptions(format),
-      // With no extensions the dialog offers every file.
-      ...(format.openExtensions.length > 0
-        ? { mimeTypes: [format.mimeType], extensions: format.openExtensions }
-        : {}),
+/**
+ * Ask the user for a file of `format` with the browser's file chooser.
+ * Resolves to null if they cancel (in a browser that reports it; in one that
+ * does not, the promise simply never settles).
+ */
+export function openCoilFile(format: CoilFormat): Promise<OpenedFile | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    // With no extensions the chooser offers every file.
+    input.accept = format.openExtensions.join(',');
+    input.style.display = 'none';
+    input.addEventListener('cancel', () => {
+      input.remove();
+      resolve(null);
     });
-  } catch (err) {
-    if (isCancel(err)) return null;
-    throw err;
-  }
-  return { name: file.name, text: await file.text(), handle: file.handle ?? null };
+    input.addEventListener('change', () => {
+      input.remove();
+      const file = input.files?.[0];
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      file.text().then((text) => resolve({ name: file.name, text }), reject);
+    });
+    document.body.append(input);
+    input.click();
+  });
 }
 
 /**
  * Save `text` as a file of `format`, asking the user where (or downloading,
- * in a browser without save dialogs). The saved file becomes the current
- * one. Resolves to its name, or null if the user cancelled.
+ * in a browser without save dialogs). The coil takes the saved file's name.
+ * Resolves to that name, or null if the user cancelled.
  */
 export async function saveCoilFile(format: CoilFormat, text: string): Promise<string | null> {
   const fileName = suggestedFileName(format);
   let handle: FileHandle | null;
   try {
     handle = await fileSave(new Blob([text], { type: format.mimeType }), {
-      ...dialogOptions(format),
+      description: format.description,
       fileName,
       extensions: [format.extension],
+      // The library types `startIn` with its own handle interface, which
+      // names permission methods TypeScript's DOM typings do not have yet;
+      // at run time it is the same browser object.
+      ...(lastSaved ? { startIn: lastSaved as unknown as PickerStartHandle } : {}),
     });
   } catch (err) {
     if (isCancel(err)) return null;
     throw err;
   }
+  if (handle) lastSaved = handle;
   // A download has no handle and keeps the offered name.
   const savedName = handle?.name ?? fileName;
-  rememberFile(savedName, handle);
+  rememberFileName(savedName);
   return savedName;
 }

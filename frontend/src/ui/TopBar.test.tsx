@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { fileOpen, fileSave } from 'browser-fs-access';
+import { fileSave } from 'browser-fs-access';
 
 import type { GeometrySchema } from '../api/client';
 import { blankCoil, defaultCoil } from '../domain/coil';
-import { forgetFile } from '../files/fileAccess';
+import { forgetFileName } from '../files/fileAccess';
 import { DEMO_FILE, EVERYTHING_FILE } from '../javatc/__fixtures__/javatcReference';
 import { parseJavaTc } from '../javatc/parse';
 import { serializeSession } from '../state/coilFile';
@@ -12,9 +12,9 @@ import { useEditorStore } from '../state/store';
 import { defaultUnitPrefs } from '../units/units';
 import { TopBar } from './TopBar';
 
-// The browser's file dialogs, replaced by a queue of files to "pick" and a
-// record of what was "saved".
-vi.mock('browser-fs-access', () => ({ fileOpen: vi.fn(), fileSave: vi.fn() }));
+// The browser's save dialog, replaced by a record of what was "saved".
+// Opening uses a real (jsdom) file chooser, driven below.
+vi.mock('browser-fs-access', () => ({ fileSave: vi.fn() }));
 
 const INCH = 0.0254;
 
@@ -33,7 +33,7 @@ beforeEach(() => {
     future: [],
   });
   window.sessionStorage.clear();
-  forgetFile();
+  forgetFileName();
   saved = [];
   // Saving succeeds as a download would: under the offered name, no handle.
   vi.mocked(fileSave).mockImplementation(async (blob, options) => {
@@ -46,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  document.querySelectorAll('input[type="file"]').forEach((input) => input.remove());
 });
 
 const coil = () => useEditorStore.getState().coil;
@@ -57,13 +58,16 @@ function choose(menu: 'open' | 'save', format: FormatId) {
   fireEvent.click(screen.getByTestId(`topbar-${menu}-${format}`));
 }
 
+/** The file chooser the bar put up. */
+const chooser = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+
 /** Open `text` as a file through a format's Open action, and wait for the
  *  bar to have read it. */
 async function openFile(format: FormatId, name: string, text: string) {
   const file = new File([text], name, { type: 'text/plain' });
   const read = vi.spyOn(file, 'text');
-  vi.mocked(fileOpen).mockResolvedValueOnce(file);
   choose('open', format);
+  fireEvent.change(chooser(), { target: { files: [file] } });
   await waitFor(() => expect(read).toHaveBeenCalled());
   await read.mock.results[0]!.value;
 }
@@ -103,38 +107,25 @@ describe('TopBar menus', () => {
     );
   });
 
-  it('asks the browser for a file of the chosen format', async () => {
-    vi.mocked(fileOpen).mockRejectedValue(cancelled());
+  it('puts up a file chooser for the chosen format', () => {
     render(<TopBar dirty={false} />);
     choose('open', 'jstc');
-    await waitFor(() => expect(fileOpen).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(fileOpen).mock.calls[0]![0]).toMatchObject({
-      description: 'JSTC coil',
-      extensions: ['.jstc', '.json'],
-    });
-    // JavaTC saves its files without an extension, so its dialog filters nothing.
-    choose('open', 'javatc');
-    await waitFor(() => expect(fileOpen).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(fileOpen).mock.calls[1]![0]).not.toHaveProperty('extensions');
+    expect(chooser().accept).toBe('.jstc,.json');
     expect(screen.queryByTestId('topbar-open-menu')).toBeNull();
+    fireEvent(chooser(), new Event('cancel'));
+
+    // JavaTC saves its files without an extension, so its chooser filters nothing.
+    choose('open', 'javatc');
+    expect(chooser().accept).toBe('');
   });
 
-  it('does nothing when the user cancels the open dialog', async () => {
-    vi.mocked(fileOpen).mockRejectedValue(cancelled());
+  it('does nothing when the user cancels the file chooser', async () => {
     render(<TopBar dirty={false} />);
     choose('open', 'jstc');
-    await waitFor(() => expect(fileOpen).toHaveBeenCalled());
+    fireEvent(chooser(), new Event('cancel'));
+    await waitFor(() => expect(document.querySelector('input[type="file"]')).toBeNull());
     expect(screen.queryByTestId('topbar-notice')).toBeNull();
     expect(coil()).toEqual(defaultCoil());
-  });
-
-  it('reports a file the browser could not open', async () => {
-    vi.mocked(fileOpen).mockRejectedValue(new Error('Permission denied.'));
-    render(<TopBar dirty={false} />);
-    choose('open', 'jstc');
-    expect(await screen.findByTestId('topbar-notice')).toHaveTextContent(
-      'Could not open the file. Permission denied.',
-    );
   });
 });
 

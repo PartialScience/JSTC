@@ -17,7 +17,7 @@ import { useState, type ReactNode } from 'react';
 
 import { blankCoil, defaultCoil } from '../domain/coil';
 import { CoilFormatError, type CoilFormat, type CoilSession } from '../files/coilFormat';
-import { forgetFile, openCoilFile, rememberFile, saveCoilFile } from '../files/fileAccess';
+import { forgetFileName, openCoilFile, rememberFileName, saveCoilFile } from '../files/fileAccess';
 import { COIL_FORMATS } from '../files/registry';
 import { useEditorStore } from '../state/store';
 import { MenuButton } from './MenuButton';
@@ -44,7 +44,7 @@ export function TopBar({ dirty }: { dirty: boolean }) {
 
   const loadFresh = (coil: CoilSession['coil']) => {
     loadSession({ coil, analysis: null, stale: false });
-    forgetFile();
+    forgetFileName();
     setNotice(null);
   };
 
@@ -58,10 +58,10 @@ export function TopBar({ dirty }: { dirty: boolean }) {
     }
     if (!file) return;
 
-    /** Load a session read from the file; the file becomes the current one. */
+    /** Load a session read from the file; the coil takes the file's name. */
     const load = (session: CoilSession, notices: string[]) => {
       loadSession(session);
-      rememberFile(file.name, file.handle);
+      rememberFileName(file.name);
       setReview(null);
       setNotice(notices.length > 0 ? { kind: 'info', text: notices.join(' ') } : null);
     };
