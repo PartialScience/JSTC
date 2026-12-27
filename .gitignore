@@ -151,3 +151,10 @@ logs/
 /node_modules
 
 .vercel
+
+# Personal working files that are not part of the project (see README)
+/local/
+
+# Test tooling output
+/test-results/
+/api/.testmondata

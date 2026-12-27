@@ -28,3 +28,6 @@ api/.pytest_cache
 # Dev container
 .devcontainer
 .vscode
+
+# Personal working files
+local

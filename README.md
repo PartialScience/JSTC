@@ -100,6 +100,17 @@ Then open **http://localhost:5173**. Notes:
   leftover process can't block startup. The API proxy target is overridable
   with `VITE_API_TARGET`.
 
+### Keeping your own files nearby
+
+Put anything of your own that doesn't belong in the repository - notes,
+reference material, coil files you are working on, exported data - in a
+`local/` folder at the repo root. It is git-ignored, so nothing in it is ever
+committed, and it sits in the editor's file tree beside the code. Create it
+the first time you need it.
+
+Because git ignores it, `git clean -x` deletes its contents along with other
+ignored files; plain `git clean` leaves it alone.
+
 ### Useful commands
 
 ```bash
